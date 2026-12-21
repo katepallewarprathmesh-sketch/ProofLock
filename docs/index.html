@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProofLock Gate v4.1.1 — Built on Anthropic's Rattle | Verified AI Agent Firewall</title>
-  <meta name="description" content="Interactive ProofLock Gate v4.1.1 demo: a spending firewall for autonomous AI agents built on Anthropic's Rattle + AnTT verified kernel. Test Boros dual-head risk scoring, single-use CosignProofs, fail-closed quarantine, the circuit breaker, and crash-to-quarantine WAL recovery — live in your browser." />
+  <meta name="description" content="ProofLock Gate v4.1.1: a spending firewall for autonomous AI apps, built on Anthropic's Rattle + AnTT verified kernel. Ask before money moves; proceed only on SETTLED." />
   <meta name="theme-color" content="#0b0f14" />
   <link rel="canonical" href="https://prooflock-two.vercel.app/" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="ProofLock Gate" />
   <meta property="og:title" content="ProofLock Gate v4.1.1 — Built on Anthropic's Rattle | Verified AI Agent Firewall" />
-  <meta property="og:description" content="Built on Anthropic's Rattle + AnTT. Test every v4.1 defense live: Boros parallel risk scoring, Zero-Trust feature hydration, single-use CosignProofs, 504 fail-closed quarantine, and the Quarantine Circuit Breaker." />
+  <meta property="og:description" content="Built on Anthropic's Rattle + AnTT. Ask before money moves; proceed only when ProofLock settles the action." />
   <meta property="og:url" content="https://prooflock-two.vercel.app/" />
   <meta property="og:image" content="https://prooflock-two.vercel.app/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -22,7 +22,7 @@
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ProofLock Gate v4.1.1 — Verified AI Agent Spending Firewall" />
-  <meta name="twitter:description" content="Interactive demo of a spending &amp; action firewall for autonomous AI agents, built on Anthropic's Rattle + AnTT: 4-state conservation, Boros ML scoring, single-use cosign, fail-closed quarantine." />
+  <meta name="twitter:description" content="ProofLock Gate: a spending &amp; action firewall for autonomous AI apps, built on Anthropic's Rattle + AnTT. Ask before money moves; proceed only on SETTLED." />
   <meta name="twitter:image" content="https://prooflock-two.vercel.app/og-image.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -32,7 +32,7 @@
       <p class="eyebrow">PROOFLOCK GATE · V4.1.1</p>
       <h1>Production-Hardened AI Agent Spending Firewall</h1>
       <p class="sub">
-        Test every v4.1 production guarantee live: <strong>Boros parallel dual-head ML scoring</strong>, <strong>Zero-Trust feature hydration</strong>, <strong>immutable Shadow Mode (Opcode 8)</strong>, <strong>single-use amount-bound Slack CosignProofs</strong>, <strong>90-day settled-intent replay blocking</strong>, <strong>Crash-to-Quarantine Postgres WAL recovery</strong>, and the <strong>30% Quarantine Circuit Breaker (Status 4)</strong>.
+        Ask before money moves. ProofLock checks limits, velocity, duplication, and risk before your app calls a payment provider — and <strong>only a SETTLED decision lets funds proceed</strong>.
       </p>
       <p class="hero-meta">Built on Anthropic's Rattle + AnTT &nbsp;·&nbsp; Dual-engine lock-step parity &nbsp;·&nbsp; Crash-to-quarantine WAL &nbsp;·&nbsp; Single-use CosignProofs &nbsp;·&nbsp; 11 of 11 loopholes sealed</p>
     </section>
@@ -41,14 +41,6 @@
       <strong>Foundation:</strong> Anthropic's Rattle + AnTT proves the vault invariants in ProofLock's maintainer lane. Application developers use the gateway, SDKs or CLI — no Rattle specs, Bazel builds, hand-converted cents or manual gateway setup for simple local calls.
     </section>
 
-    <section class="try-hint" aria-label="Suggested first steps">
-      <strong>New here? Try this 30-second path:</strong>
-      <ol>
-        <li>Click <strong>Prompt Inject (Exit 1)</strong> in card 1 — watch the prediction flip to DENY_POLICY.</li>
-        <li>Click <strong>In-Policy Abuse (Exit 3)</strong>, then <strong>Dispatch PLK4 Frame</strong> — approve or tamper with the Slack CosignProof to see amount-binding.</li>
-        <li>Click <strong>Kill Leader Pod</strong> while an escrow is open — crash-to-quarantine promotes it to a fail-closed slot.</li>
-      </ol>
-    </section>
 
     <section class="bar">
       <div class="group" role="group" aria-label="Domain">
@@ -97,7 +89,7 @@
     <section class="grid-2">
       <div class="card">
         <div class="chd">
-          <h2>1. PLK4 Evaluation &amp; v4.1 Attack Stress Bench</h2>
+          <h2>1. PLK4 evaluation</h2>
           <span class="pill">Opcode 2 / Opcode 8</span>
         </div>
 
@@ -178,7 +170,7 @@
           <span>✓ SLOT-SUM &amp; PARITY VERIFIED</span>
         </div>
         <div style="font-size:11.5px; color:var(--muted);">
-          <strong>Test v4.1 Circuit Breaker:</strong> Quarantine ≥30% of daily cap (or click <em>Kill Leader Pod</em> while escrows are open) to watch <code>CircuitState::Open</code> block new calls with <code>Status 4</code> until reconciled!
+          <strong>Circuit breaker:</strong> when quarantined funds reach 30% of the daily cap, new actions pause with <code>Status 4</code> until reconciliation.
         </div>
       </div>
     </section>
@@ -210,10 +202,8 @@
         <span class="pill">One-line install · SDK · CLI</span>
       </div>
       <p class="integration-intro">
-        Your code asks first; ProofLock decides. ProofLock handles the Rattle-backed gateway plumbing: install once,
-        run <code>prooflock up</code> locally (or use the managed-local SDK constructors), then make one call — amount conversion,
-        intent IDs and gateway bring-up are handled for simple payments.
-        The charge happens only after the gateway settles the intent; denials, cosign holds, and circuit-open never reach your upstream.
+        Ask first. ProofLock decides. Install the client, start the local gateway with <code>prooflock up</code> when needed,
+        and continue only after authorization settles. Denials, approval holds, and circuit-open stop before your upstream.
       </p>
       <div class="codegrid">
         <div>
@@ -251,12 +241,12 @@ SETTLED intent=intent-… wal_seq=…</pre>
     </section>
 
     <div class="footer">
-      ProofLock Gate v4.1.1 · Built on Anthropic's Rattle + AnTT · Standalone Offline Showcase · All 11 Distributed-Systems &amp; Verification Loopholes Sealed
+      ProofLock Gate v4.1.1 · Built on Anthropic's Rattle + AnTT · All 11 Distributed-Systems &amp; Verification Loopholes Sealed
       <nav aria-label="Project links">
         <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock" rel="noopener">GitHub repository</a>
         <a href="architecture.svg">System architecture diagram</a>
-        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock#quick-start" rel="noopener">Quick start &amp; docs</a>
-        <a href="./">Live demo (this page)</a>
+        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock#start-here-2-minutes" rel="noopener">Quick start &amp; docs</a>
+        <a href="#integrate">Integration</a>
       </nav>
     </div>
   </div>
