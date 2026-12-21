@@ -4,7 +4,7 @@
 
 **A formally verified spending & action firewall for autonomous AI agents — combining Anthropic's Rattle + AnTT, `RattleSolana/boros` parallel neural risk scoring, a Dual-Engine Lock-Step Parity Rust checker, an HA Go Egress Gateway, and a `Rattler 0.3.2` / `rattlec v0.4.0` Solana companion vault.**
 
-> **Zero-Install Interactive Demo:** Open [`docs/index.html`](docs/index.html) in any browser (or drop it on Tiiny.host / Netlify Drop / Cloudflare Pages / GitHub Pages) to test every v4.1 defense live: Boros parallel dual-head risk scoring, Zero-Trust LLM feature hydration, single-use Slack `CosignProof` binding, `504` fail-closed quarantine, automatic Quarantine Circuit Breaker, Crash-to-Quarantine WAL recovery, settled-intent replay blocking, and safe midnight epoch rollover.
+> **Zero-Install Interactive Demo:** **[Live demo → https://prooflock-two.vercel.app](https://prooflock-two.vercel.app)** (Vercel, canonical) · mirror on GitHub Pages: https://katepallewarprathmesh-sketch.github.io/ProofLock/ · or open [`docs/index.html`](docs/index.html) locally in any browser. Test every v4.1 defense live: Boros parallel dual-head risk scoring, Zero-Trust LLM feature hydration, single-use Slack `CosignProof` binding, `504` fail-closed quarantine, automatic Quarantine Circuit Breaker, Crash-to-Quarantine WAL recovery, settled-intent replay blocking, and safe midnight epoch rollover.
 
 ---
 
@@ -122,7 +122,7 @@ rattle client
 
 | Component | Status | Notes |
 |---|---|---|
-| `docs/index.html` & `docs/architecture.svg` | **Ready (Zero-Install)** | Works offline and on GitHub Pages (`main` -> `/docs`). |
+| `docs/` (`index.html`, `styles.css`, `app.js`, `architecture.svg`) | **Ready (Zero-Install)** | Live at https://prooflock-two.vercel.app (Vercel, root directory `docs/`); mirrored on GitHub Pages (`main` -> `/docs`); also works offline from a local file. |
 | `kernel-parity-rs/` | **Ready (`cargo test` green)** | Zero external crates; runs standalone on Linux/Mac/Windows. |
 | `gateway/` | **Reference HA Gateway** | Runs live PLK4 lock-step + `/v4/egress` + `/v4/passport` + Prometheus `/metrics`; full `pgx/v5` DB hydration & Stripe HTTP wiring uses `migrations/001_init.sql`. |
 | `kernel-rattle/` | **Verified Blueprint (x86-64 Linux)** | Link `third_party/rattle` and `third_party/boros` via Bazel Bzlmod on x86-64 Linux with AVX2. |
