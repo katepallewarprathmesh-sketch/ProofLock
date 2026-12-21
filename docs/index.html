@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ProofLock Gate v4.1.1 — Built on Anthropic's Rattle | Verified AI Agent Firewall</title>
+  <title>ProofLock Gate v4.1.1: Built on Anthropic's Rattle | Verified AI Agent Firewall</title>
   <meta name="description" content="ProofLock Gate v4.1.1: a spending firewall for autonomous AI apps, built on Anthropic's Rattle + AnTT verified kernel. Ask before money moves; proceed only on SETTLED." />
   <meta name="theme-color" content="#0b0f14" />
   <link rel="canonical" href="https://prooflock-two.vercel.app/" />
@@ -12,16 +12,16 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="ProofLock Gate" />
-  <meta property="og:title" content="ProofLock Gate v4.1.1 — Built on Anthropic's Rattle | Verified AI Agent Firewall" />
+  <meta property="og:title" content="ProofLock Gate v4.1.1: Built on Anthropic's Rattle | Verified AI Agent Firewall" />
   <meta property="og:description" content="Built on Anthropic's Rattle + AnTT. Ask before money moves; proceed only when ProofLock settles the action." />
   <meta property="og:url" content="https://prooflock-two.vercel.app/" />
   <meta property="og:image" content="https://prooflock-two.vercel.app/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="ProofLock Gate v4.1 — dual-engine lock-step parity, crash-to-quarantine WAL, circuit breaker" />
+  <meta property="og:image:alt" content="ProofLock Gate v4.1: dual-engine lock-step parity, crash-to-quarantine WAL, circuit breaker" />
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="ProofLock Gate v4.1.1 — Verified AI Agent Spending Firewall" />
+  <meta name="twitter:title" content="ProofLock Gate v4.1.1 | Verified AI Agent Spending Firewall" />
   <meta name="twitter:description" content="ProofLock Gate: a spending &amp; action firewall for autonomous AI apps, built on Anthropic's Rattle + AnTT. Ask before money moves; proceed only on SETTLED." />
   <meta name="twitter:image" content="https://prooflock-two.vercel.app/og-image.png" />
   <link rel="stylesheet" href="styles.css" />
@@ -32,13 +32,9 @@
       <p class="eyebrow">PROOFLOCK GATE · V4.1.1</p>
       <h1>Production-Hardened AI Agent Spending Firewall</h1>
       <p class="sub">
-        Ask before money moves. ProofLock checks limits, velocity, duplication, and risk before your app calls a payment provider — and <strong>only a SETTLED decision lets funds proceed</strong>.
+        Ask before money moves. ProofLock checks limits, velocity, duplication, and risk before your app calls a payment provider, and <strong>only a SETTLED decision lets funds proceed</strong>.
       </p>
       <p class="hero-meta">Built on Anthropic's Rattle + AnTT &nbsp;·&nbsp; Dual-engine lock-step parity &nbsp;·&nbsp; Crash-to-quarantine WAL &nbsp;·&nbsp; Single-use CosignProofs &nbsp;·&nbsp; 11 of 11 loopholes sealed</p>
-    </section>
-
-    <section class="foundation" aria-label="Verified foundation">
-      <strong>Foundation:</strong> Anthropic's Rattle + AnTT proves the vault invariants in ProofLock's maintainer lane. Application developers use the gateway, SDKs or CLI — no Rattle specs, Bazel builds, hand-converted cents or manual gateway setup for simple local calls.
     </section>
 
 
@@ -61,7 +57,7 @@
     <section class="kpis">
       <div class="kpi">
         <div class="kpi-l">4-State Conservation</div>
-        <div class="kpi-v ok" id="k-cons">—</div>
+        <div class="kpi-v ok" id="k-cons">…</div>
         <div class="kpi-s">rem + esc + quar + set ≡ cap</div>
       </div>
       <div class="kpi">
@@ -105,7 +101,7 @@
         <div id="alert-box" class="alert-box" role="alert" aria-live="assertive"></div>
 
         <div class="sliders">
-          <div class="sl"><div class="sl-t"><label for="s-amt">Amount</label><strong id="v-amt">—</strong></div><input type="range" id="s-amt" /></div>
+          <div class="sl"><div class="sl-t"><label for="s-amt">Amount</label><strong id="v-amt">…</strong></div><input type="range" id="s-amt" /></div>
           <div class="sl"><div class="sl-t"><label for="s-age">Hydrated Age</label><strong id="v-age">240d</strong></div><input type="range" id="s-age" min="1" max="365" value="240" /></div>
           <div class="sl"><div class="sl-t"><label for="s-pri">Hydrated 30d Refunds</label><strong id="v-pri">0</strong></div><input type="range" id="s-pri" min="0" max="5" value="0" /></div>
           <div class="sl"><div class="sl-t"><label for="s-ip">Hydrated Shared IPs</label><strong id="v-ip">1</strong></div><input type="range" id="s-ip" min="1" max="10" value="1" /></div>
@@ -123,7 +119,7 @@
         </div>
 
         <div id="pred" class="banner b-0" aria-live="polite" aria-atomic="true">
-          <span id="pred-t">—</span>
+          <span id="pred-t">…</span>
           <span>next: <strong id="next-ord">ORD-9046</strong></span>
         </div>
 
@@ -136,7 +132,7 @@
         <div id="cosign" class="cosign" role="region" aria-label="Slack CosignProof approval" aria-live="polite">
           <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
             <strong style="font-size:12px; color:var(--text);">Slack Single-Use CosignProof Hold (Exit 3 · Zero Funds Locked)</strong>
-            <span class="pill" id="cs-meta">—</span>
+            <span class="pill" id="cs-meta">…</span>
           </div>
           <div style="font-size:11.5px; color:var(--muted);">
             Bound cryptographically to <code>(vault_id, epoch, intent_hash, exact amount, expiry, single-use nonce)</code>.
@@ -155,18 +151,18 @@
           <span class="pill">sum(slots) ≡ esc + quar</span>
         </div>
         <div class="legend">
-          <span><span class="dot c-rem"></span>Rem: <strong id="lr">—</strong></span>
-          <span><span class="dot c-esc"></span>Esc: <strong id="le">—</strong></span>
-          <span><span class="dot c-quar"></span>Quar: <strong id="lq">—</strong></span>
-          <span><span class="dot c-sett"></span>Sett: <strong id="ls">—</strong></span>
+          <span><span class="dot c-rem"></span>Rem: <strong id="lr">…</strong></span>
+          <span><span class="dot c-esc"></span>Esc: <strong id="le">…</strong></span>
+          <span><span class="dot c-quar"></span>Quar: <strong id="lq">…</strong></span>
+          <span><span class="dot c-sett"></span>Sett: <strong id="ls">…</strong></span>
         </div>
         <div class="chart" id="chart" role="img" aria-label="4-state conservation chart. Remaining plus escrowed plus quarantined plus settled always equals the daily cap.">
           <div class="ceil"></div>
-          <div class="ceil-t" id="ct">—</div>
-          <div class="yaxis"><span id="yt">—</span><span id="ym">—</span><span>0</span></div>
+          <div class="ceil-t" id="ct">…</div>
+          <div class="yaxis"><span id="yt">…</span><span id="ym">…</span><span>0</span></div>
         </div>
         <div class="banner b-0" style="font-size:11px;">
-          <span id="inv-eq">—</span>
+          <span id="inv-eq">…</span>
           <span>✓ SLOT-SUM &amp; PARITY VERIFIED</span>
         </div>
         <div style="font-size:11.5px; color:var(--muted);">

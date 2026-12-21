@@ -29,7 +29,7 @@
   <rect width="1280" height="720" fill="url(#bg)"/>
 
   <!-- Header -->
-  <text x="640" y="42" text-anchor="middle" class="title">PROOFLOCK GATE v4.1 — SYSTEM ARCHITECTURE DESIGN</text>
+  <text x="640" y="42" text-anchor="middle" class="title">PROOFLOCK GATE v4.1: SYSTEM ARCHITECTURE DESIGN</text>
   <text x="640" y="64" text-anchor="middle" class="sub">Formally Verified AI Agent Spending &amp; Action Firewall · Zero-Trust Credential Custody · Lock-Step Dual-Engine Parity</text>
   <rect x="375" y="78" width="530" height="28" rx="6" fill="#0d2622" stroke="#10b981" stroke-width="1"/>
   <text x="640" y="96" text-anchor="middle" class="inv">Proved Invariant: remaining + escrowed + quarantined + settled ≡ daily_cap</text>
