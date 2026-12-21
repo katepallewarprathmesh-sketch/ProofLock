@@ -110,6 +110,18 @@ rattle client
 
 ---
 
+## Integrate ProofLock (SDK + CLI)
+
+Zero-dependency clients — copy one file, no pip/npm install:
+
+- **Python:** `sdk/python/prooflock.py` — `client.authorize_or_raise(intent_id="refund_42", customer_id="cust_9", amount_minor=to_minor("65.00"))`, then charge *only* if it returns.
+- **Node:** `sdk/node/prooflock.mjs` — same shape via `authorizeOrThrow({ intentId, customerId, amountMinor })`.
+- **CLI:** `cli/prooflock.py` — `prooflock authorize --customer-id cust_9 --amount 65.00` with script-friendly exit codes (0 settled · 1 denied · 3 cosign · 4 circuit-open), plus `passport` / `health` / `sign-cosign` helpers.
+
+Full guide (local gateway via `docker compose`, fail-closed semantics, cosign flow, raw HTTP for any language): **[INTEGRATION.md](INTEGRATION.md)** · runnable examples: [`examples/python_checkout.py`](examples/python_checkout.py), [`examples/node_checkout.mjs`](examples/node_checkout.mjs).
+
+---
+
 ## Honest Verification Scope
 
 - **Proved by Anthropic Rattle + AnTT (Lane A):** 4-state `u64` conservation (`remaining + escrowed + quarantined + settled ≡ daily_cap`), linear `ActionPermit`/`QuarantineCase` single-consumption, `recover_from_wal` slot-sum consistency, `CircuitState::Open` overflow protection, safe `rollover_epoch`, monotonic clock enforcement, pure read-only `eval_dry_run`, and deterministic Boros `parallel::forward` + `classification::labels` math.
