@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ProofLock">
+  <title>ProofLock Gate</title>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#0f162a" stroke="#6366f1" stroke-width="3"/>
+  <path d="M24 30v-6a8 8 0 0 1 16 0v6" fill="none" stroke="#06b6d4" stroke-width="5" stroke-linecap="round"/>
+  <rect x="18" y="29" width="28" height="22" rx="4" fill="#6366f1"/>
+  <circle cx="32" cy="38" r="4" fill="#070b16"/>
+  <rect x="30.5" y="38" width="3" height="7" rx="1.5" fill="#070b16"/>
+</svg>
