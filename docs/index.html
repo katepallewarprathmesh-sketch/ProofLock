@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProofLock Gate v4.1.1 — Production-Hardened Verified AI Agent Firewall</title>
   <meta name="description" content="Interactive ProofLock Gate v4.1.1 demo: a formally verified spending firewall for autonomous AI agents. Test Boros dual-head risk scoring, single-use CosignProofs, fail-closed quarantine, the circuit breaker, and crash-to-quarantine WAL recovery — live in your browser." />
-  <meta name="theme-color" content="#070b16" />
+  <meta name="theme-color" content="#0b0f14" />
   <link rel="canonical" href="https://prooflock-two.vercel.app/" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="favicon.svg" />
@@ -29,15 +29,12 @@
 <body>
   <div class="wrap">
     <section class="hero">
-      <div class="badges">
-        <span class="badge">● PROOFLOCK GATE v4.1.1 · 11 / 11 LOOPHOLES SEALED</span>
-        <span class="badge b2">● DUAL-ENGINE LOCK-STEP PARITY (RATTLE x86-64 + RUST PARITY)</span>
-        <span class="badge b3">● CRASH-TO-QUARANTINE WAL · CIRCUIT BREAKER · SINGLE-USE COSIGN</span>
-      </div>
-      <h1>ProofLock Gate v4.1.1 — Production-Hardened AI Agent Spending Firewall</h1>
+      <p class="eyebrow">PROOFLOCK GATE · V4.1.1</p>
+      <h1>Production-Hardened AI Agent Spending Firewall</h1>
       <p class="sub">
         Test every v4.1 production guarantee live: <strong>Boros parallel dual-head ML scoring</strong>, <strong>Zero-Trust feature hydration</strong>, <strong>immutable Shadow Mode (Opcode 8)</strong>, <strong>single-use amount-bound Slack CosignProofs</strong>, <strong>90-day settled-intent replay blocking</strong>, <strong>Crash-to-Quarantine Postgres WAL recovery</strong>, and the <strong>30% Quarantine Circuit Breaker (Status 4)</strong>.
       </p>
+      <p class="hero-meta">Dual-engine lock-step parity &nbsp;·&nbsp; Crash-to-quarantine WAL &nbsp;·&nbsp; Single-use CosignProofs &nbsp;·&nbsp; 11 of 11 loopholes sealed</p>
     </section>
 
     <section class="try-hint" aria-label="Suggested first steps">
@@ -142,7 +139,7 @@
 
         <div id="cosign" class="cosign" role="region" aria-label="Slack CosignProof approval" aria-live="polite">
           <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-            <strong style="font-size:12px; color:#c7d2fe;">Slack Single-Use CosignProof Hold (Exit 3 · Zero Funds Locked)</strong>
+            <strong style="font-size:12px; color:var(--text);">Slack Single-Use CosignProof Hold (Exit 3 · Zero Funds Locked)</strong>
             <span class="pill" id="cs-meta">—</span>
           </div>
           <div style="font-size:11.5px; color:var(--muted);">
@@ -190,7 +187,7 @@
         </div>
         <div style="font-size:11px; color:var(--warn); font-weight:700; text-transform:uppercase;">Active ActionPermits (Escrowed)</div>
         <div class="tray" id="t-esc"></div>
-        <div style="font-size:11px; color:#d8b4fe; font-weight:700; text-transform:uppercase;">Fail-Closed QuarantineCases (Locked Until Reconciled)</div>
+        <div style="font-size:11px; color:var(--purp); font-weight:700; text-transform:uppercase;">Fail-Closed QuarantineCases (Locked Until Reconciled)</div>
         <div class="tray" id="t-quar"></div>
       </div>
 
