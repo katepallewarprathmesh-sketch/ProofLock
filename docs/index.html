@@ -200,6 +200,62 @@
       </div>
     </section>
 
+    <section class="card" id="integrate">
+      <div class="chd">
+        <h2>Integrate ProofLock in your system</h2>
+        <span class="pill">SDK · CLI · REST</span>
+      </div>
+      <p class="integration-intro">
+        Your code asks first; ProofLock decides. Zero-dependency clients — copy one file, no pip or npm install.
+        The charge happens only after the gateway settles the intent; denials, cosign holds, and circuit-open never reach your upstream.
+      </p>
+      <div class="codegrid">
+        <div>
+          <p class="code-label">Python</p>
+          <pre>from prooflock import ProofLockClient, to_minor
+
+client = ProofLockClient()
+client.authorize_or_raise(
+    intent_id="refund_42",
+    customer_id="cust_9",
+    amount_minor=to_minor("65.00"),
+)
+charge_customer()  # only when settled</pre>
+        </div>
+        <div>
+          <p class="code-label">Node</p>
+          <pre>import { ProofLockClient, toMinor } from "./prooflock.mjs";
+
+const client = new ProofLockClient();
+await client.authorizeOrThrow({
+  intentId: "refund_42",
+  customerId: "cust_9",
+  amountMinor: toMinor("65.00"),
+});
+await chargeCustomer(); // only when settled</pre>
+        </div>
+        <div>
+          <p class="code-label">CLI / cURL</p>
+          <pre>$ prooflock authorize \
+    --intent-id refund_42 \
+    --customer-id cust_9 \
+    --amount 65.00
+SETTLED intent=refund_42 …
+
+$ curl -X POST localhost:8080/v4/egress \
+    -d '{"intent_id":"refund_42",
+        "amount_minor":6500}'</pre>
+        </div>
+      </div>
+      <nav class="integration-links" aria-label="Integration resources">
+        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock/blob/main/INTEGRATION.md" rel="noopener">Integration guide</a>
+        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock/blob/main/sdk/python/prooflock.py" rel="noopener">Python SDK</a>
+        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock/blob/main/sdk/node/prooflock.mjs" rel="noopener">Node SDK</a>
+        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock/blob/main/cli/prooflock.py" rel="noopener">CLI</a>
+        <a href="https://github.com/katepallewarprathmesh-sketch/ProofLock/blob/main/examples/python_checkout.py" rel="noopener">Worked example</a>
+      </nav>
+    </section>
+
     <div class="footer">
       ProofLock Gate v4.1.1 · Standalone Offline Showcase · All 11 Distributed-Systems &amp; Verification Loopholes Sealed
       <nav aria-label="Project links">
