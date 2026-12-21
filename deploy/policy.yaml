@@ -1,0 +1,12 @@
+tenant_id: sneakkart
+domain: USD_CENTS
+daily_cap_minor: 100000         # $1,000.00 hard daily limit
+max_per_action_minor: 15000     # $150.00 max per refund
+ops_cap_per_window: 8           # Windowed velocity throttle
+quarantine_circuit_pct: 30      # Auto-open circuit breaker at >= 30% quarantined
+rollout_mode: cosign            # shadow | cosign | enforce
+engine_mode: strict-dual        # strict-dual (x86-64 prod) | parity-only (Mac/ARM64 dev)
+upstream:
+  name: stripe
+  base_url: https://api.stripe.com/v1/refunds
+  auth_env: STRIPE_API_KEY

@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1224"/>
+      <stop offset="100%" stop-color="#060a14"/>
+    </linearGradient>
+    <marker id="arrowCyan" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#10b981"/>
+    </marker>
+    <marker id="arrowRose" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#f43f5e"/>
+    </marker>
+    <style>
+      .title { font: 700 24px system-ui, -apple-system, Segoe UI, sans-serif; fill: #f1f5f9; }
+      .sub { font: 400 13px system-ui, -apple-system, Segoe UI, sans-serif; fill: #94a3b8; }
+      .inv { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #6ee7b7; }
+      .ztitle { font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.8px; }
+      .cardTitle { font: 700 14px system-ui, -apple-system, Segoe UI, sans-serif; fill: #f8fafc; }
+      .cardSub { font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #93c5fd; }
+      .body { font: 400 11.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #cbd5e1; }
+      .mono { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #cbd5e1; }
+      .edge { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e2e8f0; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bg)"/>
+
+  <!-- Header -->
+  <text x="640" y="42" text-anchor="middle" class="title">PROOFLOCK GATE v4.1 — SYSTEM ARCHITECTURE DESIGN</text>
+  <text x="640" y="64" text-anchor="middle" class="sub">Formally Verified AI Agent Spending &amp; Action Firewall · Zero-Trust Credential Custody · Lock-Step Dual-Engine Parity</text>
+  <rect x="375" y="78" width="530" height="28" rx="6" fill="#0d2622" stroke="#10b981" stroke-width="1"/>
+  <text x="640" y="96" text-anchor="middle" class="inv">Proved Invariant: remaining + escrowed + quarantined + settled ≡ daily_cap</text>
+
+  <!-- ZONE 1: UNTRUSTED CALLERS -->
+  <rect x="24" y="128" width="220" height="552" rx="14" fill="#1b1019" fill-opacity="0.7" stroke="#f43f5e" stroke-dasharray="6 4" stroke-width="1.5"/>
+  <text x="134" y="152" text-anchor="middle" class="ztitle" fill="#fda4af">ZONE 1 · UNTRUSTED CALLERS</text>
+  <text x="134" y="168" text-anchor="middle" class="mono" fill="#fb7185">(ZERO UPSTREAM SECRETS)</text>
+
+  <rect x="42" y="210" width="184" height="260" rx="10" fill="#171122" stroke="#fb7185" stroke-width="1.2"/>
+  <text x="134" y="236" text-anchor="middle" class="cardTitle">AI Agents &amp; Services</text>
+  <text x="56" y="264" class="body">• Python / LangGraph</text>
+  <text x="56" y="284" class="body">• Java Spring Boot OMS</text>
+  <text x="56" y="304" class="body">• Node.js / TypeScript</text>
+  <text x="56" y="324" class="body">• Claude MCP / n8n</text>
+  <rect x="54" y="350" width="160" height="104" rx="7" fill="#2a121b" stroke="#f43f5e" stroke-width="1"/>
+  <text x="134" y="370" text-anchor="middle" class="mono" fill="#fda4af">Minimal Payload Only:</text>
+  <text x="64" y="392" class="mono">{</text>
+  <text x="72" y="408" class="mono">"intent_id": "ORD-9046",</text>
+  <text x="72" y="424" class="mono">"customer_id": "c_88",</text>
+  <text x="72" y="440" class="mono">"amount_minor": 6500</text>
+  <text x="64" y="452" class="mono">}</text>
+
+  <!-- ZONE 2: HA GATEWAY PLANE -->
+  <rect x="292" y="128" width="320" height="552" rx="14" fill="#0e1a33" fill-opacity="0.75" stroke="#3b82f6" stroke-dasharray="6 4" stroke-width="1.5"/>
+  <text x="452" y="152" text-anchor="middle" class="ztitle" fill="#93c5fd">ZONE 2 · HA GATEWAY PLANE</text>
+  <text x="452" y="168" text-anchor="middle" class="mono" fill="#60a5fa">(CONTROL &amp; CREDENTIAL CUSTODY)</text>
+
+  <rect x="310" y="190" width="284" height="218" rx="10" fill="#122142" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="452" y="216" text-anchor="middle" class="cardTitle">HA Go Egress Gateway (:8080)</text>
+  <text x="452" y="233" text-anchor="middle" class="cardSub">Active Leader + Hot Standbys</text>
+  <text x="324" y="260" class="body">• Leader Lease + Fencing Token</text>
+  <text x="324" y="280" class="body">• Zero-Trust DB Feature Hydration</text>
+  <text x="324" y="300" class="body">• Single-Use HMAC/Ed25519 Cosign</text>
+  <text x="324" y="320" class="body">• Opcode 8 Shadow Dry-Run (No Mut)</text>
+  <text x="324" y="340" class="body">• Holds Stripe / Razorpay Secrets</text>
+  <text x="324" y="360" class="body">• /v4/egress · /v4/passport · MCP</text>
+  <text x="324" y="388" class="mono" fill="#7dd3fc">gateway/cmd/prooflock-gate/main.go</text>
+
+  <!-- Postgres Box -->
+  <rect x="310" y="446" width="166" height="214" rx="10" fill="#101c38" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="393" y="470" text-anchor="middle" class="cardTitle">PostgreSQL 16</text>
+  <text x="393" y="486" text-anchor="middle" class="cardSub">HA Durable Store</text>
+  <text x="322" y="510" class="mono">• wal_frames (CRC)</text>
+  <text x="322" y="528" class="mono">• fencing_token</text>
+  <text x="322" y="546" class="mono">• intent_ledger</text>
+  <text x="330" y="562" class="mono">(90-day UNIQUE)</text>
+  <text x="322" y="582" class="mono">• used_cosign_nonces</text>
+  <text x="322" y="600" class="mono">• customer_risk_stats</text>
+  <text x="322" y="620" class="mono">• Authoritative Clock</text>
+  <text x="322" y="646" class="mono" fill="#7dd3fc">migrations/001_init.sql</text>
+
+  <!-- Ops Box -->
+  <rect x="486" y="446" width="108" height="214" rx="10" fill="#101c38" stroke="#818cf8" stroke-width="1.2"/>
+  <text x="540" y="470" text-anchor="middle" class="cardTitle">Ops &amp; SLOs</text>
+  <text x="496" y="502" class="body">• Slack Co-Sign</text>
+  <text x="502" y="518" class="mono">(Exit 3 Hold)</text>
+  <text x="496" y="548" class="body">• Prometheus</text>
+  <text x="502" y="564" class="mono">Metrics (:9090)</text>
+  <text x="496" y="594" class="body">• Drift &amp; Quar</text>
+  <text x="502" y="610" class="mono">Sev-1 Alerts</text>
+  <text x="496" y="640" class="body">• /healthz</text>
+
+  <!-- ZONE 3: VERIFIED DUAL-ENGINE CORE -->
+  <rect x="660" y="128" width="326" height="552" rx="14" fill="#0c242c" fill-opacity="0.75" stroke="#14b8a6" stroke-dasharray="6 4" stroke-width="1.5"/>
+  <text x="823" y="152" text-anchor="middle" class="ztitle" fill="#5eead4">ZONE 3 · VERIFIED DUAL-ENGINE CORE</text>
+  <text x="823" y="168" text-anchor="middle" class="mono" fill="#2dd4bf">(LOCK-STEP PLK4 BINARY IPC)</text>
+
+  <!-- Engine A -->
+  <rect x="678" y="190" width="290" height="170" rx="10" fill="#0f2d38" stroke="#2dd4bf" stroke-width="1.3"/>
+  <text x="823" y="214" text-anchor="middle" class="cardTitle">ENGINE A: Rattle + AnTT + Boros</text>
+  <text x="823" y="231" text-anchor="middle" class="cardSub">Primary Verified Core (Linux x86-64 AVX2)</text>
+  <text x="692" y="256" class="body">• AnTT Proved 4-State Conservation</text>
+  <text x="692" y="275" class="body">• Linear ActionPermit &amp; QuarantineCase</text>
+  <text x="692" y="294" class="body">• Boros Parallel Fraud + Burst ML</text>
+  <text x="692" y="313" class="body">• Slot-Consistent WAL Recovery</text>
+  <text x="692" y="344" class="mono" fill="#5eead4">kernel-rattle/src/{vault,recovery,main}.rt</text>
+
+  <!-- Lock-step Comparator -->
+  <rect x="700" y="382" width="246" height="90" rx="10" fill="#1e1b34" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="823" y="405" text-anchor="middle" class="cardTitle" fill="#fde68a">Lock-Step Comparator</text>
+  <text x="823" y="424" text-anchor="middle" class="mono" fill="#fef08a">Engine A (81B) == Engine B (81B)</text>
+  <text x="823" y="446" text-anchor="middle" class="mono" fill="#fda4af">Any 1-Byte Drift → 503 Sev-1 Halt</text>
+  <text x="823" y="462" text-anchor="middle" class="mono" fill="#cbd5e1">prooflock_dual_engine_drift_total</text>
+
+  <!-- Engine B -->
+  <rect x="678" y="494" width="290" height="166" rx="10" fill="#0f2d38" stroke="#38bdf8" stroke-width="1.3"/>
+  <text x="823" y="518" text-anchor="middle" class="cardTitle">ENGINE B: Audited Rust Parity</text>
+  <text x="823" y="535" text-anchor="middle" class="cardSub">Zero-Dep Cross-Platform (Linux/Mac/ARM64)</text>
+  <text x="692" y="560" class="body">• Strict Non-FMA binary64 ReLU Math</text>
+  <text x="692" y="579" class="body">• Identical 4-State + Warm Dedup Rings</text>
+  <text x="692" y="598" class="body">• 30% Quarantine Circuit Breaker (St 4)</text>
+  <text x="692" y="617" class="body">• Automated Attack &amp; Parity Unit Tests</text>
+  <text x="692" y="644" class="mono" fill="#7dd3fc">kernel-parity-rs/src/main.rs</text>
+
+  <!-- ZONE 4: PROTECTED EGRESS & LANE B -->
+  <rect x="1034" y="128" width="222" height="552" rx="14" fill="#0c241b" fill-opacity="0.75" stroke="#10b981" stroke-dasharray="6 4" stroke-width="1.5"/>
+  <text x="1145" y="152" text-anchor="middle" class="ztitle" fill="#6ee7b7">ZONE 4 · EGRESS &amp; LANE B</text>
+  <text x="1145" y="168" text-anchor="middle" class="mono" fill="#34d399">(ISOLATED VPC + WEB3)</text>
+
+  <rect x="1050" y="190" width="190" height="240" rx="10" fill="#102d22" stroke="#10b981" stroke-width="1.2"/>
+  <text x="1145" y="216" text-anchor="middle" class="cardTitle">Protected Egress APIs</text>
+  <text x="1145" y="233" text-anchor="middle" class="cardSub">Isolated Egress Subnet</text>
+  <text x="1064" y="260" class="body">• Stripe Refunds API</text>
+  <text x="1064" y="280" class="body">• Razorpay / UPI Payouts</text>
+  <text x="1064" y="300" class="body">• AWS / GPU Provisioning</text>
+  <text x="1064" y="320" class="body">• Warehouse OMS Holds</text>
+  <text x="1064" y="352" class="mono" fill="#6ee7b7">504 Timeout → Fail-Closed</text>
+  <text x="1064" y="368" class="mono" fill="#6ee7b7">QuarantineCase + Async</text>
+  <text x="1064" y="384" class="mono" fill="#6ee7b7">Idempotency Reconciler</text>
+
+  <rect x="1050" y="458" width="190" height="202" rx="10" fill="#171430" stroke="#a855f7" stroke-width="1.2"/>
+  <text x="1145" y="484" text-anchor="middle" class="cardTitle">Lane B: Solana Vault</text>
+  <text x="1145" y="501" text-anchor="middle" class="cardSub" fill="#d8b4fe">rattlec v0.4.0 + Rattler 0.3.2</text>
+  <text x="1064" y="528" class="body">• Solana sBPF v3 / WASM</text>
+  <text x="1064" y="548" class="body">• system::create_or_adopt</text>
+  <text x="1064" y="568" class="body">• token::require_classic</text>
+  <text x="1064" y="588" class="body">• Auto Anchor IDL &amp; TS SDK</text>
+  <text x="1064" y="608" class="body">• litesvm Attack Test Suite</text>
+  <text x="1064" y="640" class="mono" fill="#d8b4fe">solana-vault/src/lib.rt</text>
+
+  <!-- ARROWS -->
+  <!-- Zone 1 -> Zone 2 -->
+  <line x1="226" y1="300" x2="306" y2="300" stroke="#f43f5e" stroke-width="2" marker-end="url(#arrowRose)"/>
+  <text x="268" y="282" text-anchor="middle" class="edge">HTTP POST</text>
+  <text x="268" y="295" text-anchor="middle" class="edge">/v4/egress</text>
+  <text x="268" y="318" text-anchor="middle" class="mono">MCP JSON-RPC</text>
+
+  <!-- Gateway <-> Postgres -->
+  <line x1="393" y1="408" x2="393" y2="442" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <text x="436" y="430" text-anchor="middle" class="mono">SQL (pgx/v5)</text>
+
+  <!-- Gateway <-> Ops -->
+  <line x1="540" y1="408" x2="540" y2="442" stroke="#818cf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+
+  <!-- Gateway -> Dual Engine Comparator -->
+  <path d="M594,300 L638,300 L638,426 L696,426" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <text x="636" y="280" text-anchor="middle" class="edge">PLK4 IPC</text>
+  <text x="636" y="293" text-anchor="middle" class="mono">81-Byte Reply</text>
+
+  <!-- Comparator -> Engine A & Engine B -->
+  <line x1="823" y1="382" x2="823" y2="364" stroke="#2dd4bf" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <line x1="823" y1="472" x2="823" y2="490" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+
+  <!-- Zone 3 -> Zone 4 Egress -->
+  <line x1="968" y1="275" x2="1046" y2="275" stroke="#10b981" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <text x="1008" y="255" text-anchor="middle" class="edge">HTTPS +</text>
+  <text x="1008" y="268" text-anchor="middle" class="mono">Isolated Key</text>
+  <text x="1008" y="294" text-anchor="middle" class="mono">Status 0 Only</text>
+
+  <!-- Footer -->
+  <text x="640" y="705" text-anchor="middle" class="mono" fill="#64748b">ProofLock Gate v4.1.1 · Zero-Dependency Vector Diagram · Lane A: Anthropic Rattle + Boros (x86-64) · Lane B: rattlec v0.4.0 + Rattler 0.3.2</text>
+</svg>

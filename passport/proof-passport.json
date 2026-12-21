@@ -1,0 +1,19 @@
+{
+  "product": "ProofLock Gate",
+  "version": "4.1.1",
+  "lane_a_compiler": "Anthropic Rattle + AnTT + RattleSolana/boros (x86-64 Linux AVX2)",
+  "lane_b_compiler": "rattlec v0.4.0 + Rattler 0.3.2 (Solana sBPF v3 / WASM)",
+  "parity_engine": "kernel-parity-rs v4.1.0 (zero-dependency audited Rust)",
+  "specs_lib_antt_sha256": "0f7918f80dfe2a9cbdc7ddedb4a4c01f598461e56ec13c82e951677949d92bb7",
+  "proof_holes_or_admits": 0,
+  "invariants_enforced": [
+    "remaining + escrowed + quarantined + settled == daily_cap",
+    "sum(active_escrow_slots) == escrowed AND sum(active_quarantine_slots) == quarantined",
+    "CircuitState::Open auto-trips before quarantine slot overflow or >= 30% quarantined",
+    "CosignProof bound to (vault_id, domain_id, epoch, intent_hash, amount_minor, expires_at, single_use_nonce)",
+    "Monotonic authoritative Postgres clock (last_seen_ts <= now_ts)",
+    "Immutable Shadow Mode via Opcode 8 (EVAL_DRY_RUN)"
+  ],
+  "loopholes_closed_total": 11,
+  "files_included": 27
+}

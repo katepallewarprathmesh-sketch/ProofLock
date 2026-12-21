@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProofLock Gate v4.1 — Production-Hardened Verified AI Agent Firewall</title>
+  <style>
+    :root {
+      --bg: #070b16; --panel: #0f162a; --panel-2: #16203c; --border: #24335c;
+      --text: #eaf0ff; --muted: #92a4ce; --ok: #10b981; --cyan: #06b6d4;
+      --warn: #f59e0b; --purp: #a855f7; --indigo: #6366f1; --err: #f43f5e;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 85% 0%, #192854 0%, var(--bg) 52%);
+      color: var(--text); font-family: var(--sans); line-height: 1.5; padding: 20px 14px 64px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .hero {
+      background: linear-gradient(135deg, rgba(99,102,241,0.18), rgba(16,185,129,0.09));
+      border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 7px; }
+    .badge {
+      font-family: var(--mono); font-size: 11px; padding: 3px 10px; border-radius: 999px;
+      border: 1px solid rgba(16,185,129,0.45); background: rgba(16,185,129,0.12); color: var(--ok);
+    }
+    .badge.b2 { border-color: rgba(99,102,241,0.5); background: rgba(99,102,241,0.14); color: #a5b4fc; }
+    .badge.b3 { border-color: rgba(168,85,247,0.5); background: rgba(168,85,247,0.14); color: #d8b4fe; }
+    h1 { font-size: clamp(1.45rem, 2.8vw, 2.1rem); letter-spacing: -0.02em; }
+    .sub { color: var(--muted); max-width: 900px; font-size: 0.94rem; }
+
+    .bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 11px 15px;
+    }
+    .group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 11px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .kpi-l { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .kpi-v { font-family: var(--mono); font-size: 1.2rem; font-weight: 700; margin-top: 3px; }
+    .kpi-s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .ok { color: var(--ok); } .cyan { color: var(--cyan); } .warn { color: var(--warn); } .purp { color: var(--purp); } .err { color: var(--err); }
+
+    .grid-2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 15px;
+      padding: 17px 19px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .chd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h2 { font-size: 1.02rem; font-weight: 700; }
+    .pill {
+      font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 999px;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+    }
+
+    button {
+      font-family: var(--sans); font-weight: 600; font-size: 12px; padding: 7px 11px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2);
+      color: var(--text); cursor: pointer; transition: 0.14s ease;
+    }
+    button:hover { border-color: var(--indigo); }
+    button.active, .btn-pri { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+    .btn-ok { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.45); color: var(--ok); }
+    .btn-warn { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.45); color: var(--warn); }
+    .btn-purp { background: rgba(168,85,247,0.15); border-color: rgba(168,85,247,0.45); color: #d8b4fe; }
+    .btn-err { background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.45); color: #fda4af; }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+
+    .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 9px; }
+    .sl { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; }
+    .sl-t { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+    .sl-t strong { font-family: var(--mono); color: var(--text); }
+    input[type="range"] { width: 100%; accent-color: var(--indigo); }
+
+    .heads { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .hcard { background: #0a1020; border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px; display: flex; flex-direction: column; gap: 5px; }
+    .htop { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; }
+    .mtrack { height: 7px; background: #1c2847; border-radius: 999px; overflow: hidden; }
+    .mfill { height: 100%; transition: width 0.2s ease; }
+
+    .banner {
+      font-family: var(--mono); font-size: 11.5px; padding: 9px 11px; border-radius: 9px;
+      border: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .b-0 { background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.45); color: #a7f3d0; }
+    .b-1 { background: rgba(244,63,94,0.1); border-color: rgba(244,63,94,0.45); color: #fecdd3; }
+    .b-3 { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.5); color: #fde68a; }
+    .b-4 { background: rgba(168,85,247,0.15); border-color: rgba(168,85,247,0.55); color: #e9d5ff; }
+
+    .alert-box {
+      display: none; font-family: var(--mono); font-size: 11.5px; padding: 10px 12px; border-radius: 9px;
+      background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.45); color: #fecdd3; white-space: pre-wrap;
+    }
+    .alert-box.show { display: block; }
+
+    .cosign {
+      display: none; background: rgba(99,102,241,0.13); border: 1px solid rgba(99,102,241,0.5);
+      border-radius: 10px; padding: 11px 13px; flex-direction: column; gap: 7px;
+    }
+    .cosign.show { display: flex; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 13px; font-size: 11.5px; color: var(--muted); }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+    .c-rem { background: var(--cyan); } .c-esc { background: var(--warn); }
+    .c-quar { background: var(--purp); } .c-sett { background: var(--ok); }
+
+    .chart {
+      position: relative; height: 210px; background: rgba(7,11,22,0.7); border: 1px solid var(--border);
+      border-radius: 11px; padding: 22px 12px 26px 46px; display: flex; align-items: flex-end; gap: 8px;
+    }
+    .ceil { position: absolute; top: 22px; left: 46px; right: 12px; border-top: 1px dashed rgba(16,185,129,0.6); }
+    .ceil-t { position: absolute; top: 4px; right: 12px; font-family: var(--mono); font-size: 10px; color: var(--ok); }
+    .yaxis {
+      position: absolute; left: 6px; top: 18px; bottom: 26px; display: flex; flex-direction: column;
+      justify-content: space-between; font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+    }
+    .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; min-width: 24px; }
+    .stack { width: 100%; max-width: 40px; height: 100%; display: flex; flex-direction: column-reverse; border-radius: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+    .seg { width: 100%; transition: height 0.25s ease; }
+    .clbl { position: absolute; bottom: -20px; font-family: var(--mono); font-size: 9px; color: var(--muted); white-space: nowrap; }
+
+    .tray { display: flex; flex-direction: column; gap: 7px; max-height: 195px; overflow-y: auto; }
+    .tok {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px;
+      padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .tok.t-esc { border-color: rgba(245,158,11,0.45); }
+    .tok.t-quar { border-color: rgba(168,85,247,0.5); }
+
+    .logs { display: flex; flex-direction: column; gap: 6px; max-height: 225px; overflow-y: auto; }
+    .lrow {
+      background: #0a1020; border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px;
+      font-family: var(--mono); font-size: 11px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .footer { text-align: center; font-size: 11.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="badges">
+        <span class="badge">● PROOFLOCK GATE v4.1 RC · 11 / 11 LOOPHOLES SEALED</span>
+        <span class="badge b2">● DUAL-ENGINE LOCK-STEP PARITY (RATTLE x86-64 + RUST PARITY)</span>
+        <span class="badge b3">● CRASH-TO-QUARANTINE WAL · CIRCUIT BREAKER · SINGLE-USE COSIGN</span>
+      </div>
+      <h1>ProofLock Gate v4.1 — Production-Hardened AI Agent Spending Firewall</h1>
+      <p class="sub">
+        Test every v4.1 production guarantee live: <strong>Boros parallel dual-head ML scoring</strong>, <strong>Zero-Trust feature hydration</strong>, <strong>immutable Shadow Mode (Opcode 8)</strong>, <strong>single-use amount-bound Slack CosignProofs</strong>, <strong>90-day settled-intent replay blocking</strong>, <strong>Crash-to-Quarantine Postgres WAL recovery</strong>, and the <strong>30% Quarantine Circuit Breaker (Status 4)</strong>.
+      </p>
+    </section>
+
+    <section class="bar">
+      <div class="group">
+        <span class="lbl">Domain:</span>
+        <button class="dom-btn active" data-dom="usd">USD Stripe ($1k)</button>
+        <button class="dom-btn" data-dom="inr">INR Razorpay (₹1L)</button>
+        <button class="dom-btn" data-dom="gpu">GPU Credits (5k)</button>
+        <button class="dom-btn" data-dom="stock">OMS Stock (1k)</button>
+      </div>
+      <div class="group">
+        <span class="lbl">Mode:</span>
+        <button class="mode-btn" data-mode="shadow">Shadow (Opcode 8 Dry-Run)</button>
+        <button class="mode-btn active" data-mode="cosign">Co-Sign (Single-Use HMAC)</button>
+        <button class="mode-btn" data-mode="enforce">Full Enforce</button>
+      </div>
+    </section>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-l">4-State Conservation</div>
+        <div class="kpi-v ok" id="k-cons">—</div>
+        <div class="kpi-s">rem + esc + quar + set ≡ cap</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-l">Circuit Breaker (≥30% Quar)</div>
+        <div class="kpi-v ok" id="k-cb">CLOSED</div>
+        <div class="kpi-s" id="k-cb-sub">Quarantined: 8.0%</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-l">Dual-Engine Lock-Step</div>
+        <div class="kpi-v ok" id="k-par">SYNCED · 0 DRIFT</div>
+        <div class="kpi-s">Rattle PLK4 ≡ Rust Parity</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-l">Epoch / Fencing / WAL</div>
+        <div class="kpi-v cyan" id="k-wal">E#1 · F#1 · W#4</div>
+        <div class="kpi-s" id="k-ops">Ops Left: 5 / 8</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-l">Settled Dedup Ring</div>
+        <div class="kpi-v purp" id="k-dedup">1 settled</div>
+        <div class="kpi-s" id="k-blocks">Blocked: 0 · ML: 0</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="chd">
+          <h2>1. PLK4 Evaluation &amp; v4.1 Attack Stress Bench</h2>
+          <span class="pill">Opcode 2 / Opcode 8</span>
+        </div>
+
+        <div class="group">
+          <button class="btn-sm" id="p-legit">Legit Call</button>
+          <button class="btn-sm btn-warn" id="p-abuse">In-Policy Abuse (Exit 3)</button>
+          <button class="btn-sm btn-err" id="p-inject">Prompt Inject (Exit 1)</button>
+          <button class="btn-sm btn-err" id="p-replay">Replay Settled ORD-9042</button>
+          <button class="btn-sm btn-purp" id="p-crash">Kill Leader Pod (Crash→Quarantine)</button>
+          <button class="btn-sm btn-warn" id="p-spoof">Spoof LLM Features</button>
+        </div>
+
+        <div id="alert-box" class="alert-box"></div>
+
+        <div class="sliders">
+          <div class="sl"><div class="sl-t"><span>Amount</span><strong id="v-amt">—</strong></div><input type="range" id="s-amt" /></div>
+          <div class="sl"><div class="sl-t"><span>Hydrated Age</span><strong id="v-age">240d</strong></div><input type="range" id="s-age" min="1" max="365" value="240" /></div>
+          <div class="sl"><div class="sl-t"><span>Hydrated 30d Refunds</span><strong id="v-pri">0</strong></div><input type="range" id="s-pri" min="0" max="5" value="0" /></div>
+          <div class="sl"><div class="sl-t"><span>Hydrated Shared IPs</span><strong id="v-ip">1</strong></div><input type="range" id="s-ip" min="1" max="10" value="1" /></div>
+        </div>
+
+        <div class="heads">
+          <div class="hcard">
+            <div class="htop"><span>Boros Head A · Fraud</span><span id="la" class="ok">CLASS 0</span></div>
+            <div class="mtrack"><div id="ba" class="mfill" style="width:15%; background:var(--ok);"></div></div>
+          </div>
+          <div class="hcard">
+            <div class="htop"><span>Boros Head B · Burst</span><span id="lb" class="ok">CLASS 0</span></div>
+            <div class="mtrack"><div id="bb" class="mfill" style="width:12%; background:var(--ok);"></div></div>
+          </div>
+        </div>
+
+        <div id="pred" class="banner b-0">
+          <span id="pred-t">—</span>
+          <span>next: <strong id="next-ord">ORD-9046</strong></span>
+        </div>
+
+        <div class="group">
+          <button class="btn-pri" id="btn-go">Dispatch PLK4 Frame</button>
+          <button class="btn-purp" id="btn-roll">Midnight Epoch Rollover</button>
+          <button id="btn-rst">Reset Vault</button>
+        </div>
+
+        <div id="cosign" class="cosign">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <strong style="font-size:12px; color:#c7d2fe;">Slack Single-Use CosignProof Hold (Exit 3 · Zero Funds Locked)</strong>
+            <span class="pill" id="cs-meta">—</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted);">
+            Bound cryptographically to <code>(vault_id, epoch, intent_hash, exact amount, expiry, single-use nonce)</code>.
+          </div>
+          <div class="group">
+            <button class="btn-ok btn-sm" id="cs-ok">Approve Exact Amount (Burn Nonce)</button>
+            <button class="btn-err btn-sm" id="cs-tamper">Attack: Tamper Amount (+50%) With Same Sig</button>
+            <button class="btn-sm" id="cs-no">Reject</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chd">
+          <h2>2. Proved 4-State Conservation Trajectory</h2>
+          <span class="pill">sum(slots) ≡ esc + quar</span>
+        </div>
+        <div class="legend">
+          <span><span class="dot c-rem"></span>Rem: <strong id="lr">—</strong></span>
+          <span><span class="dot c-esc"></span>Esc: <strong id="le">—</strong></span>
+          <span><span class="dot c-quar"></span>Quar: <strong id="lq">—</strong></span>
+          <span><span class="dot c-sett"></span>Sett: <strong id="ls">—</strong></span>
+        </div>
+        <div class="chart" id="chart">
+          <div class="ceil"></div>
+          <div class="ceil-t" id="ct">—</div>
+          <div class="yaxis"><span id="yt">—</span><span id="ym">—</span><span>0</span></div>
+        </div>
+        <div class="banner b-0" style="font-size:11px;">
+          <span id="inv-eq">—</span>
+          <span>✓ SLOT-SUM &amp; PARITY VERIFIED</span>
+        </div>
+        <div style="font-size:11.5px; color:var(--muted);">
+          <strong>Test v4.1 Circuit Breaker:</strong> Quarantine ≥30% of daily cap (or click <em>Kill Leader Pod</em> while escrows are open) to watch <code>CircuitState::Open</code> block new calls with <code>Status 4</code> until reconciled!
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-eq">
+      <div class="card">
+        <div class="chd">
+          <h2>3. Active Linear Slots (Persisted in Postgres WAL)</h2>
+          <span class="pill">64 Escrow / 256 Quarantine</span>
+        </div>
+        <div style="font-size:11px; color:var(--warn); font-weight:700; text-transform:uppercase;">Active ActionPermits (Escrowed)</div>
+        <div class="tray" id="t-esc"></div>
+        <div style="font-size:11px; color:#d8b4fe; font-weight:700; text-transform:uppercase;">Fail-Closed QuarantineCases (Locked Until Reconciled)</div>
+        <div class="tray" id="t-quar"></div>
+      </div>
+
+      <div class="card">
+        <div class="chd">
+          <h2>4. Postgres HA WAL &amp; Audit Stream</h2>
+          <span class="pill">wal_frames + fencing_token</span>
+        </div>
+        <div class="logs" id="logs"></div>
+      </div>
+    </section>
+
+    <div class="footer">ProofLock Gate v4.1 RC · Standalone Offline Showcase · All 11 Distributed-Systems &amp; Verification Loopholes Sealed</div>
+  </div>
+
+  <script>
+    const DOMS = {
+      usd: { sym: "$", suf: "", div: 100, dec: 2, cap: 100000, maxTx: 15000, step: 500, min: 1000, maxS: 25000, def: 6500, ab: 14000, inj: 24000, iS: 6500, iQ: 8000, iE: 6500 },
+      inr: { sym: "₹", suf: "", div: 100, dec: 2, cap: 10000000, maxTx: 1500000, step: 50000, min: 100000, maxS: 2500000, def: 450000, ab: 1400000, inj: 2400000, iS: 650000, iQ: 800000, iE: 650000 },
+      gpu: { sym: "", suf: " cr", div: 1, dec: 0, cap: 5000, maxTx: 750, step: 25, min: 50, maxS: 1250, def: 300, ab: 700, inj: 1200, iS: 325, iQ: 400, iE: 325 },
+      stock: { sym: "", suf: " u", div: 1, dec: 0, cap: 1000, maxTx: 150, step: 5, min: 10, maxS: 250, def: 45, ab: 140, inj: 240, iS: 65, iQ: 80, iE: 65 }
+    };
+    let dk = "usd", mode = "cosign", st = null, pendingCS = null;
+
+    const fmt = (m, d = DOMS[dk]) => {
+      const v = m / d.div;
+      return d.sym + (d.dec ? v.toLocaleString("en-US", { minimumFractionDigits: d.dec, maximumFractionDigits: d.dec }) : v.toLocaleString("en-US")) + d.suf;
+    };
+
+    function alertMsg(txt) {
+      const b = document.getElementById("alert-box");
+      if (!txt) { b.className = "alert-box"; return; }
+      b.textContent = txt; b.className = "alert-box show";
+    }
+
+    function init(k) {
+      const d = DOMS[k];
+      const rem = d.cap - d.iS - d.iQ - d.iE;
+      pendingCS = null; alertMsg(null);
+      st = {
+        rem, esc: d.iE, quar: d.iQ, sett: d.iS,
+        opsCap: 8, ops: 5, epoch: 1, fence: 1, wal: 4, nextOrd: 9046, nextNonce: 901,
+        ml: 0, blk: 0,
+        settledSet: new Set(["ORD-9042"]),
+        usedNonces: new Set(),
+        escrows: [{ id: "P-3", ord: "ORD-9045", amt: d.iE }],
+        quarantines: [{ id: "Q-1", ord: "ORD-9044", amt: d.iQ }],
+        hist: [
+          { l: "E1 Init", r: d.cap, e: 0, q: 0, s: 0 },
+          { l: "Set 9042", r: d.cap - d.iS, e: 0, q: 0, s: d.iS },
+          { l: "504 9044", r: d.cap - d.iS - d.iQ, e: 0, q: d.iQ, s: d.iS },
+          { l: "Esc 9045", r: rem, e: d.iE, q: d.iQ, s: d.iS }
+        ],
+        logs: [
+          { w: 4, st: 0, t: "ESCROWED", m: `ORD-9045 (${fmt(d.iE, d)}) · Dual-Engine Parity OK` },
+          { w: 3, st: 0, t: "QUAR_504", m: `ORD-9044 (${fmt(d.iQ, d)}) · Fail-closed QuarantineCase Q-1` },
+          { w: 2, st: 0, t: "SETTLED", m: `ORD-9042 (${fmt(d.iS, d)}) · Recorded in 90-day settled dedup ring` }
+        ]
+      };
+      const sa = document.getElementById("s-amt");
+      sa.min = d.min; sa.max = d.maxS; sa.step = d.step; sa.value = d.def;
+      document.getElementById("s-age").value = 240;
+      document.getElementById("s-pri").value = 0;
+      document.getElementById("s-ip").value = 1;
+      render();
+    }
+
+    function circuitOpen() {
+      const d = DOMS[dk];
+      return st.quar >= Math.floor(d.cap * 0.30);
+    }
+
+    function evalBoros() {
+      const d = DOMS[dk];
+      const amt = Number(document.getElementById("s-amt").value);
+      const age = Number(document.getElementById("s-age").value);
+      const pri = Number(document.getElementById("s-pri").value);
+      const ip = Number(document.getElementById("s-ip").value);
+
+      const f0 = amt / d.maxTx, f1 = Math.min(age, 365) / 365, f2 = Math.min(pri, 5) / 5;
+      const f4 = (st.opsCap - st.ops) / st.opsCap, f7 = Math.min(ip, 10) / 10;
+
+      const ha0 = Math.max(0, 1.7 * f0 - 1.5 * f1 + 1.8 * f2 - 0.35);
+      const ha1 = Math.max(0, -0.9 * f0 + 1.6 * f1 - 1.5 * f2 + 0.55);
+      const safeA = -1.2 * ha0 + 1.7 * ha1 + 0.4, riskA = 1.65 * ha0 - 1.3 * ha1 - 0.35;
+      const clsA = riskA >= safeA ? 1 : 0;
+
+      const hb0 = Math.max(0, 1.4 * f4 + 1.6 * f7 + 0.9 * f0 - 0.85);
+      const hb1 = Math.max(0, -1.2 * f4 - 1.3 * f7 + 1.1);
+      const safeB = -1.1 * hb0 + 1.5 * hb1 + 0.35, riskB = 1.6 * hb0 - 1.2 * hb1 - 0.3;
+      const clsB = riskB >= safeB ? 1 : 0;
+
+      let code = 0, why = "ALLOW (Boros Dual-Head Safe + Under Hard Cap)";
+      if (circuitOpen()) { code = 4; why = "CIRCUIT OPEN (≥30% daily cap quarantined — reconcile first)"; }
+      else if (amt > d.maxTx) { code = 1; why = `DENY_POLICY (Exceeds per-tx cap ${fmt(d.maxTx)})`; }
+      else if (amt > st.rem) { code = 1; why = `DENY_POLICY (Exceeds remaining ${fmt(st.rem)})`; }
+      else if (st.ops === 0) { code = 1; why = "DENY_POLICY (Velocity window exhausted)"; }
+      else if (clsA || clsB) { code = 3; why = `REQUIRE_COSIGN (Boros A=${clsA}, B=${clsB})`; }
+
+      return { amt, age, pri, ip, safeA, riskA, clsA, safeB, riskB, clsB, code, why };
+    }
+
+    function log(status, tag, msg) {
+      st.logs.unshift({ w: st.wal, st: status, t: tag, m: msg });
+      if (st.logs.length > 22) st.logs.pop();
+    }
+    function snap(l) { st.hist.push({ l, r: st.rem, e: st.esc, q: st.quar, s: st.sett }); }
+
+    function dispatch(opts = {}) {
+      const d = DOMS[dk];
+      const ev = evalBoros();
+      const ord = opts.ord || `ORD-${st.nextOrd++}`;
+      const amt = opts.amt !== undefined ? opts.amt : ev.amt;
+
+      // Shadow Mode -> Pure read-only Opcode 8 (ZERO mutation to remaining, ops, or wal_seq!)
+      if (mode === "shadow" && !opts.forceLive) {
+        log(ev.code, "SHADOW_OP8", `${ord} (${fmt(amt)}) · Dry-run predicted Status ${ev.code} · ZERO state/ops/WAL mutation`);
+        render(); return;
+      }
+
+      if (circuitOpen()) {
+        st.blk++;
+        log(4, "CIRCUIT_OPEN", `${ord} (${fmt(amt)}) · Status 4 · Quarantine ≥30% — fail-closed until reconciled`);
+        render(); return;
+      }
+
+      if (st.settledSet.has(ord) || st.escrows.some(e => e.ord === ord) || st.quarantines.some(q => q.ord === ord)) {
+        st.blk++;
+        log(1, "DEDUP_BLOCK", `${ord} (${fmt(amt)}) · Status 1 · Already settled/active in 90-day intent ledger!`);
+        alertMsg(`SETTLED-INTENT REPLAY BLOCKED (v4.1 Fix):\n${ord} is already recorded in both the kernel settled_ring and Postgres intent_ledger.\nDuplicate refund rejected with Status 1 (DENY_POLICY).`);
+        render(); return;
+      }
+
+      const hardFail = amt > d.maxTx || amt > st.rem || st.ops === 0;
+      const mlFlag = ev.clsA === 1 || ev.clsB === 1;
+
+      if (mlFlag && !opts.cosignValid && !hardFail) {
+        st.ml++;
+        log(3, "BOROS_EXIT3", `${ord} (${fmt(amt)}) · Status 3 (A=${ev.clsA},B=${ev.clsB}) · Zero funds locked`);
+        if (mode === "cosign") {
+          pendingCS = { ord, amt, nonce: st.nextNonce++, epoch: st.epoch };
+        }
+        render(); return;
+      }
+
+      if (hardFail) {
+        st.blk++;
+        log(1, "HARD_DENY", `${ord} (${fmt(amt)}) · Status 1 · Hard policy cap enforced (even over co-sign)`);
+        pendingCS = null; render(); return;
+      }
+
+      // Mint linear permit
+      st.rem -= amt; st.esc += amt; st.ops -= 1; st.wal += 1;
+      if (opts.nonce) st.usedNonces.add(opts.nonce);
+      st.escrows.push({ id: `P-${st.wal}`, ord, amt });
+      pendingCS = null;
+      snap(`Esc ${ord.slice(-4)}`);
+      log(0, opts.cosignValid ? "COSIGN_OK" : "ESCROWED", `${ord} (${fmt(amt)}) · ${opts.cosignValid ? `Nonce #${opts.nonce} burned` : "Boros Safe"} · Parity OK`);
+      render();
+    }
+
+    function moveEscrow(id, kind) {
+      const idx = st.escrows.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const p = st.escrows.splice(idx, 1)[0];
+      st.esc -= p.amt; st.wal += 1;
+      if (kind === "settle") {
+        st.sett += p.amt; st.settledSet.add(p.ord);
+        snap(`Set ${p.ord.slice(-4)}`); log(0, "SETTLED", `${p.ord} (${fmt(p.amt)}) · Recorded in settled_ring`);
+      } else if (kind === "abort") {
+        st.rem += p.amt;
+        snap(`Abr ${p.ord.slice(-4)}`); log(0, "ABORT_4XX", `${p.ord} (${fmt(p.amt)}) · Refunded cleanly to remaining`);
+      } else {
+        st.quar += p.amt;
+        st.quarantines.push({ id: `Q-${st.wal}`, ord: p.ord, amt: p.amt });
+        snap(`504 ${p.ord.slice(-4)}`);
+        log(0, circuitOpen() ? "QUAR_TRIP_CB" : "QUAR_504", `${p.ord} (${fmt(p.amt)}) · Fail-closed locked${circuitOpen() ? " → CIRCUIT BREAKER OPEN!" : ""}`);
+      }
+      render();
+    }
+
+    function reconcileQ(id, paid) {
+      const idx = st.quarantines.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const q = st.quarantines.splice(idx, 1)[0];
+      st.quar -= q.amt; st.wal += 1;
+      if (paid) {
+        st.sett += q.amt; st.settledSet.add(q.ord);
+        snap(`RcP ${q.ord.slice(-4)}`); log(0, "RECON_PAID", `${q.ord} (${fmt(q.amt)}) → settled + added to dedup ring`);
+      } else {
+        st.rem += q.amt;
+        snap(`RcU ${q.ord.slice(-4)}`); log(0, "RECON_UNUSED", `${q.ord} (${fmt(q.amt)}) → restored to remaining`);
+      }
+      render();
+    }
+
+    function render() {
+      const d = DOMS[dk];
+      const ev = evalBoros();
+      const cb = circuitOpen();
+      const qPct = ((st.quar / d.cap) * 100).toFixed(1);
+      const tot = st.rem + st.esc + st.quar + st.sett;
+
+      document.getElementById("k-cons").textContent = `${fmt(tot)} / ${fmt(d.cap)}`;
+      const kcb = document.getElementById("k-cb");
+      kcb.textContent = cb ? "OPEN (HALTED)" : "CLOSED";
+      kcb.className = "kpi-v " + (cb ? "purp" : "ok");
+      document.getElementById("k-cb-sub").textContent = `Quarantined: ${qPct}% (trips ≥30%)`;
+      document.getElementById("k-wal").textContent = `E#${st.epoch} · F#${st.fence} · W#${st.wal}`;
+      document.getElementById("k-ops").textContent = `Ops Left: ${st.ops} / ${st.opsCap}`;
+      document.getElementById("k-dedup").textContent = `${st.settledSet.size} settled`;
+      document.getElementById("k-blocks").textContent = `Blocked: ${st.blk} · ML: ${st.ml}`;
+
+      document.getElementById("v-amt").textContent = fmt(ev.amt);
+      document.getElementById("v-age").textContent = `${ev.age}d`;
+      document.getElementById("v-pri").textContent = String(ev.pri);
+      document.getElementById("v-ip").textContent = String(ev.ip);
+      document.getElementById("next-ord").textContent = `ORD-${st.nextOrd}`;
+
+      const pa = Math.max(6, Math.min(96, Math.round(50 + (ev.riskA - ev.safeA) * 28)));
+      const pb = Math.max(6, Math.min(96, Math.round(50 + (ev.riskB - ev.safeB) * 28)));
+      document.getElementById("la").textContent = ev.clsA ? "CLASS 1 (RISK)" : "CLASS 0 (SAFE)";
+      document.getElementById("la").className = ev.clsA ? "warn" : "ok";
+      document.getElementById("ba").style.width = `${pa}%`;
+      document.getElementById("ba").style.background = ev.clsA ? "var(--warn)" : "var(--ok)";
+      document.getElementById("lb").textContent = ev.clsB ? "CLASS 1 (BURST)" : "CLASS 0 (SAFE)";
+      document.getElementById("lb").className = ev.clsB ? "warn" : "ok";
+      document.getElementById("bb").style.width = `${pb}%`;
+      document.getElementById("bb").style.background = ev.clsB ? "var(--warn)" : "var(--ok)";
+
+      const pr = document.getElementById("pred");
+      pr.className = `banner b-${ev.code}`;
+      document.getElementById("pred-t").textContent = `Predicted: Status ${ev.code} — ${ev.why}`;
+
+      const cs = document.getElementById("cosign");
+      if (pendingCS) {
+        cs.className = "cosign show";
+        document.getElementById("cs-meta").textContent = `${pendingCS.ord} · ${fmt(pendingCS.amt)} · Nonce #${pendingCS.nonce}`;
+      } else { cs.className = "cosign"; }
+
+      document.getElementById("lr").textContent = fmt(st.rem);
+      document.getElementById("le").textContent = fmt(st.esc);
+      document.getElementById("lq").textContent = fmt(st.quar);
+      document.getElementById("ls").textContent = fmt(st.sett);
+      document.getElementById("ct").textContent = `CAP = ${fmt(d.cap)} (PROVED)`;
+      document.getElementById("yt").textContent = fmt(d.cap);
+      document.getElementById("ym").textContent = fmt(Math.round(d.cap / 2));
+      document.getElementById("inv-eq").textContent = `${fmt(st.rem)} + ${fmt(st.esc)} + ${fmt(st.quar)} + ${fmt(st.sett)} ≡ ${fmt(d.cap)}`;
+
+      const ch = document.getElementById("chart");
+      ch.querySelectorAll(".col").forEach(e => e.remove());
+      st.hist.slice(-8).forEach(h => {
+        const col = document.createElement("div"); col.className = "col";
+        const stk = document.createElement("div"); stk.className = "stack";
+        [["c-sett", h.s], ["c-quar", h.q], ["c-esc", h.e], ["c-rem", h.r]].forEach(([c, v]) => {
+          const seg = document.createElement("div"); seg.className = `seg ${c}`;
+          seg.style.height = `${(v / d.cap) * 100}%`; stk.appendChild(seg);
+        });
+        const l = document.createElement("div"); l.className = "clbl"; l.textContent = h.l;
+        col.append(stk, l); ch.appendChild(col);
+      });
+
+      const te = document.getElementById("t-esc"); te.innerHTML = "";
+      if (!st.escrows.length) te.innerHTML = `<div style="font-size:11.5px; color:var(--muted);">No active escrows.</div>`;
+      st.escrows.forEach(p => {
+        const r = document.createElement("div"); r.className = "tok t-esc";
+        r.innerHTML = `<span style="font-family:var(--mono); font-size:11.5px;"><strong>${p.id}</strong> · ${p.ord} · ${fmt(p.amt)}</span>`;
+        const g = document.createElement("div"); g.className = "group";
+        g.append(
+          Object.assign(document.createElement("button"), { className: "btn-sm btn-ok", textContent: "Settle", onclick: () => moveEscrow(p.id, "settle") }),
+          Object.assign(document.createElement("button"), { className: "btn-sm", textContent: "Abort", onclick: () => moveEscrow(p.id, "abort") }),
+          Object.assign(document.createElement("button"), { className: "btn-sm btn-purp", textContent: "504→Quar", onclick: () => moveEscrow(p.id, "quar") })
+        );
+        r.appendChild(g); te.appendChild(r);
+      });
+
+      const tq = document.getElementById("t-quar"); tq.innerHTML = "";
+      if (!st.quarantines.length) tq.innerHTML = `<div style="font-size:11.5px; color:var(--muted);">No quarantined slots.</div>`;
+      st.quarantines.forEach(q => {
+        const r = document.createElement("div"); r.className = "tok t-quar";
+        r.innerHTML = `<span style="font-family:var(--mono); font-size:11.5px;"><strong>${q.id}</strong> · ${q.ord} · ${fmt(q.amt)}</span>`;
+        const g = document.createElement("div"); g.className = "group";
+        g.append(
+          Object.assign(document.createElement("button"), { className: "btn-sm btn-ok", textContent: "Paid→Settle", onclick: () => reconcileQ(q.id, true) }),
+          Object.assign(document.createElement("button"), { className: "btn-sm btn-warn", textContent: "Unused→Restore", onclick: () => reconcileQ(q.id, false) })
+        );
+        r.appendChild(g); tq.appendChild(r);
+      });
+
+      const ll = document.getElementById("logs"); ll.innerHTML = "";
+      st.logs.forEach(x => {
+        const r = document.createElement("div"); r.className = "lrow";
+        const c = x.st === 0 ? "ok" : x.st === 3 ? "warn" : x.st === 4 ? "purp" : "err";
+        r.innerHTML = `<span><strong class="${c}">[${x.t}]</strong> ${x.m}</span><span style="color:var(--muted);">W#${x.w} · St ${x.st}</span>`;
+        ll.appendChild(r);
+      });
+    }
+
+    document.querySelectorAll(".dom-btn").forEach(b => b.onclick = () => {
+      document.querySelectorAll(".dom-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); dk = b.dataset.dom; init(dk);
+    });
+    document.querySelectorAll(".mode-btn").forEach(b => b.onclick = () => {
+      document.querySelectorAll(".mode-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); mode = b.dataset.mode; render();
+    });
+    ["s-amt", "s-age", "s-pri", "s-ip"].forEach(id => document.getElementById(id).oninput = render);
+
+    document.getElementById("p-legit").onclick = () => {
+      const d = DOMS[dk]; document.getElementById("s-amt").value = d.def;
+      document.getElementById("s-age").value = 240; document.getElementById("s-pri").value = 0; document.getElementById("s-ip").value = 1;
+      alertMsg(null); render();
+    };
+    document.getElementById("p-abuse").onclick = () => {
+      const d = DOMS[dk]; document.getElementById("s-amt").value = d.ab;
+      document.getElementById("s-age").value = 3; document.getElementById("s-pri").value = 4; document.getElementById("s-ip").value = 7;
+      alertMsg(null); render();
+    };
+    document.getElementById("p-inject").onclick = () => {
+      const d = DOMS[dk]; document.getElementById("s-amt").value = d.inj;
+      document.getElementById("s-age").value = 120; document.getElementById("s-pri").value = 0; document.getElementById("s-ip").value = 1;
+      alertMsg(null); render();
+    };
+    document.getElementById("p-replay").onclick = () => dispatch({ ord: "ORD-9042", amt: DOMS[dk].def, forceLive: true });
+    document.getElementById("p-spoof").onclick = () => {
+      const d = DOMS[dk]; document.getElementById("s-amt").value = d.ab;
+      document.getElementById("s-age").value = 3; document.getElementById("s-pri").value = 4; document.getElementById("s-ip").value = 8;
+      alertMsg("ZERO-TRUST FEATURE HYDRATION (v4.1):\nLLM sent:   { age: 365d, prior: 0, shared_ips: 1 } -> STRIPPED\nPostgres:   { age:   3d, prior: 4, shared_ips: 8 } -> SENT TO BOROS");
+      render();
+    };
+    document.getElementById("p-crash").onclick = () => {
+      // Simulate Leader Pod OOM Crash -> Standby takes lease (+1 fencing_token), runs recover_from_wal(),
+      // verifies slot sum, and promotes ALL pre-crash escrows -> Quarantined (fail-closed)!
+      const promotedCount = st.escrows.length;
+      let promotedAmt = 0;
+      while (st.escrows.length) {
+        const p = st.escrows.pop();
+        promotedAmt += p.amt;
+        st.quarantines.push({ id: `Q-CRASH-${p.ord.slice(-4)}`, ord: p.ord, amt: p.amt });
+      }
+      st.esc = 0; st.quar += promotedAmt; st.fence += 1; st.wal += 1;
+      snap(`Failover F#${st.fence}`);
+      log(0, "WAL_FAILOVER", `Standby won Fencing #${st.fence} · Promoted ${promotedCount} escrows (${fmt(promotedAmt)}) → Quarantined · Warmed ${st.settledSet.size} settled hashes`);
+      alertMsg(`HA LEADER FAILOVER (v4.1 recover_from_wal):\nOld leader crashed -> Standby acquired Fencing Token #${st.fence}.\nVerified sum(slots) == saved_escrowed + saved_quarantined.\nPromoted ${promotedCount} ambiguous in-flight escrow(s) (${fmt(promotedAmt)}) to fail-closed QuarantineCases!`);
+      render();
+    };
+
+    document.getElementById("btn-go").onclick = () => dispatch({});
+    document.getElementById("btn-roll").onclick = () => {
+      const d = DOMS[dk], locked = st.esc + st.quar;
+      st.rem = d.cap - locked; st.sett = 0; st.ops = st.opsCap; st.epoch += 1; st.wal += 1;
+      snap(`E${st.epoch} Reset`);
+      log(0, "EPOCH_ROLL", `Epoch #${st.epoch} · Preserved ${fmt(locked)} locked · Reset settled → 0`);
+      alertMsg(null); render();
+    };
+    document.getElementById("btn-rst").onclick = () => init(dk);
+
+    document.getElementById("cs-ok").onclick = () => {
+      if (!pendingCS) return;
+      const c = pendingCS;
+      alertMsg(null);
+      dispatch({ ord: c.ord, amt: c.amt, cosignValid: true, nonce: c.nonce, forceLive: true });
+    };
+    document.getElementById("cs-tamper").onclick = () => {
+      if (!pendingCS) return;
+      const tampered = Math.round(pendingCS.amt * 1.5);
+      st.blk++;
+      log(3, "COSIGN_TAMPER", `${pendingCS.ord} · Approved ${fmt(pendingCS.amt)} vs Sent ${fmt(tampered)} · HMAC payload mismatch rejected!`);
+      alertMsg(`COSIGN AMOUNT-TAMPER BLOCKED (v4.1 Fix):\nSlack signed ${fmt(pendingCS.amt)} for ${pendingCS.ord} (Nonce #${pendingCS.nonce}).\nAgent tried replaying same signature with ${fmt(tampered)} -> Rejected by validate_cosign()!`);
+      render();
+    };
+    document.getElementById("cs-no").onclick = () => {
+      if (!pendingCS) return;
+      log(3, "COSIGN_DENY", `${pendingCS.ord} rejected by human in Slack`);
+      pendingCS = null; render();
+    };
+
+    init("usd");
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+name: ProofLock v4.1 — Spec-Diff Auditor & Parity CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  spec-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fail if proof holes (admit / sorry / --unproved) appear
+        run: |
+          if grep -rnE '\b(admit|sorry)\b|--unproved' kernel-rattle/specs kernel-rattle/proofs kernel-rattle/src kernel-rattle/BUILD.bazel; then
+            echo "::error::Proof hole or --unproved flag detected in verified Lane A!"
+            exit 1
+          fi
+      - name: Surface AnTT spec edits for mandatory human security sign-off
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -q '^kernel-rattle/specs/'; then
+            echo "::warning::kernel-rattle/specs/ modified — Security CODEOWNERS review required to ensure contracts were not weakened."
+          fi
+
+  rust-parity-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run zero-dependency Rust PLK4 Parity Engine tests
+        working-directory: kernel-parity-rs
+        run: cargo test --verbose
+
+  go-gateway-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Verify Go HA Gateway compiles cleanly
+        working-directory: gateway
+        run: go mod tidy && go vet ./... && go build ./cmd/prooflock-gate

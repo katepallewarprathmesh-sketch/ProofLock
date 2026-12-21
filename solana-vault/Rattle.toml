@@ -1,0 +1,10 @@
+[package]
+name = "prooflock_vault"
+version = "4.1.1"
+edition = "2026"
+rattlec = "0.4.0"
+
+[program]
+entry = "src/lib.rt"
+target = "sbpf-v3"
+idl_format = "anchor"

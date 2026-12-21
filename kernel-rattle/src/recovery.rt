@@ -1,0 +1,229 @@
+// Plain Rattle v4.1 — Slot-Consistent Crash Recovery, Warm Settled Ring,
+// Single-Use CosignProof Nonce Burn, and Immutable Shadow Dry-Run.
+
+use vault::{PolicyVault, QuarantineCase, MAX_QUARANTINE_SLOTS};
+
+pub const SETTLED_RING_LEN: usize = 512;
+pub const NONCE_RING_LEN: usize = 256;
+
+/// Cryptographic approval bound strictly to vault, domain, epoch, intent, amount, expiry & single-use nonce.
+pub struct CosignProof {
+    pub vault_id: u64,
+    pub domain_id: u8,
+    pub epoch: u64,
+    pub intent_hash: u64,
+    pub amount_minor: u64,
+    pub expires_at_ts: u64,
+    pub cosign_nonce: u64,
+    pub verified_sig: bool,
+}
+
+pub struct SavedSlot {
+    pub is_quarantined: bool,
+    pub intent_hash: u64,
+    pub customer_hash: u64,
+    pub amount_minor: u64,
+}
+
+pub struct ReplayGuard {
+    settled_ring: [u64; SETTLED_RING_LEN],
+    settled_cursor: usize,
+    nonce_ring: [u64; NONCE_RING_LEN],
+    nonce_cursor: usize,
+}
+
+impl ReplayGuard {
+    #[total]
+    pub fn new() -> Self {
+        ReplayGuard {
+            settled_ring: [0; SETTLED_RING_LEN],
+            settled_cursor: 0,
+            nonce_ring: [0; NONCE_RING_LEN],
+            nonce_cursor: 0,
+        }
+    }
+
+    #[total]
+    pub fn was_settled(&self, intent_hash: u64) -> bool {
+        if intent_hash == 0 {
+            return false;
+        }
+        let mut i = 0;
+        while i < SETTLED_RING_LEN {
+            if self.settled_ring[i] == intent_hash {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    #[total]
+    pub fn record_settled(&mut self, intent_hash: u64) {
+        if intent_hash == 0 {
+            return;
+        }
+        self.settled_ring[self.settled_cursor] = intent_hash;
+        self.settled_cursor = (self.settled_cursor + 1) % SETTLED_RING_LEN;
+    }
+
+    #[total]
+    pub fn was_nonce_used(&self, nonce: u64) -> bool {
+        if nonce == 0 {
+            return true;
+        }
+        let mut i = 0;
+        while i < NONCE_RING_LEN {
+            if self.nonce_ring[i] == nonce {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    #[total]
+    pub fn burn_nonce(&mut self, nonce: u64) {
+        if nonce == 0 {
+            return;
+        }
+        self.nonce_ring[self.nonce_cursor] = nonce;
+        self.nonce_cursor = (self.nonce_cursor + 1) % NONCE_RING_LEN;
+    }
+}
+
+#[total]
+pub fn validate_cosign(
+    c: &CosignProof,
+    guard: &ReplayGuard,
+    v: &PolicyVault,
+    intent_hash: u64,
+    amount_minor: u64,
+    now_ts: u64,
+) -> bool {
+    c.verified_sig
+        && c.vault_id == v.vault_id
+        && c.domain_id == v.domain_id
+        && c.epoch == v.epoch
+        && c.intent_hash == intent_hash
+        && c.amount_minor == amount_minor
+        && now_ts <= c.expires_at_ts
+        && !guard.was_nonce_used(c.cosign_nonce)
+}
+
+/// Slot-consistent WAL replay: proves sum(saved_slots) matches saved buckets,
+/// promotes all pre-crash Escrowed slots -> Quarantined (fail-closed), and warms
+/// both the settled-intent ring and used-nonce ring.
+#[total]
+pub fn recover_from_wal(
+    vault_id: u64,
+    domain_id: u8,
+    remaining: u64,
+    saved_escrowed: u64,
+    saved_quarantined: u64,
+    settled: u64,
+    daily_cap: u64,
+    pending_daily_cap: u64,
+    max_per_action: u64,
+    ops_cap: u32,
+    ops_remaining: u32,
+    wal_seq: u64,
+    epoch: u64,
+    last_seen_ts: u64,
+    saved_slots: &[SavedSlot],
+    recent_settled: &[u64],
+    recent_nonces: &[u64],
+) -> Option<(PolicyVault, Vec<QuarantineCase>, ReplayGuard)> {
+    if saved_slots.len() > MAX_QUARANTINE_SLOTS {
+        return None;
+    }
+
+    let mut sum_esc: u64 = 0;
+    let mut sum_quar: u64 = 0;
+    let mut cases = Vec::with_capacity(saved_slots.len());
+
+    let mut i = 0;
+    while i < saved_slots.len() {
+        let s = &saved_slots[i];
+        if s.amount_minor == 0 || s.intent_hash == 0 {
+            return None;
+        }
+        if s.is_quarantined {
+            sum_quar = sum_quar.checked_add(s.amount_minor)?;
+        } else {
+            sum_esc = sum_esc.checked_add(s.amount_minor)?;
+        }
+        cases.push(QuarantineCase {
+            amount_minor: s.amount_minor,
+            intent_hash: s.intent_hash,
+            customer_hash: s.customer_hash,
+        });
+        i += 1;
+    }
+
+    if sum_esc != saved_escrowed || sum_quar != saved_quarantined {
+        return None; // Corrupted WAL: halt rather than boot drifted
+    }
+
+    let promoted_quarantined = saved_quarantined.checked_add(saved_escrowed)?;
+    let vault = PolicyVault::from_snapshot(
+        vault_id,
+        domain_id,
+        remaining,
+        0,                    // All pre-crash escrows promoted to quarantined
+        promoted_quarantined,
+        settled,
+        daily_cap,
+        pending_daily_cap,
+        max_per_action,
+        ops_cap,
+        ops_remaining,
+        wal_seq,
+        epoch,
+        last_seen_ts,
+        cases.len(),
+    )?;
+
+    let mut guard = ReplayGuard::new();
+    let mut j = 0;
+    while j < recent_settled.len() {
+        guard.record_settled(recent_settled[j]);
+        j += 1;
+    }
+    let mut k = 0;
+    while k < recent_nonces.len() {
+        guard.burn_nonce(recent_nonces[k]);
+        k += 1;
+    }
+
+    Some((vault, cases, guard))
+}
+
+/// Pure read-only Shadow evaluation (Opcode 8 = EVAL_DRY_RUN).
+/// Immutable `&PolicyVault` borrow proves zero mutation at compile time.
+#[total]
+pub fn eval_dry_run(
+    v: &PolicyVault,
+    amount_minor: u64,
+    fraud_cls: u64,
+    burst_cls: u64,
+    already_seen: bool,
+    customer_busy: bool,
+) -> u8 {
+    if v.circuit_open {
+        return 4; // Would Status 4: CIRCUIT_OPEN
+    }
+    if already_seen
+        || customer_busy
+        || amount_minor == 0
+        || amount_minor > v.max_per_action
+        || amount_minor > v.remaining
+        || v.ops_remaining == 0
+    {
+        return 1; // Would Status 1: DENY_POLICY
+    }
+    if fraud_cls != 0 || burst_cls != 0 {
+        return 3; // Would Status 3: REQUIRE_COSIGN
+    }
+    0 // Would Status 0: ALLOW
+}

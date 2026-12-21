@@ -1,0 +1,24 @@
+# Build artifacts
+target/
+bazel-*
+bazel-bin/
+bazel-out/
+bazel-testlogs/
+*.so
+*.exe
+
+# Local toolchain overrides & secrets
+third_party/
+.env
+.env.*
+*.local.yaml
+artifacts/*.boros
+artifacts/prooflock_daemon
+
+# Local runtime volumes & caches
+wal_data/
+pg_data/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/*.log

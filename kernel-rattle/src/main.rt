@@ -1,0 +1,412 @@
+#![targets("x86_64-linux")]
+// ProofLock Gate v4.1 — Persistent PLK4 Verified Daemon (Rattle + AnTT + Boros)
+//
+// Opcodes:
+//   0 = LOAD_MODEL       (Load Boros Head A Fraud + Head B Burst once at boot)
+//   1 = INIT_OR_REPLAY   (Slot-consistent WAL recovery + Crash-to-Quarantine + Warm Rings)
+//   2 = EVAL_REQUEST     (Boros parallel::forward + labels -> Hard Policy -> Mint Permit)
+//   3 = SETTLE           (Consume ActionPermit -> settled + record_settled)
+//   4 = ABORT_DEFINITIVE (Consume ActionPermit -> remaining)
+//   5 = QUARANTINE_504   (Consume ActionPermit -> QuarantineCase + auto circuit-breaker check)
+//   6 = RECONCILE        (Consume QuarantineCase -> settled or remaining)
+//   7 = ROLLOVER_EPOCH   (Safe midnight rollover carrying locked slots + applying staged cap)
+//   8 = EVAL_DRY_RUN     (Pure read-only Shadow Mode evaluation — zero mutation)
+//   9 = STAGE_CAP_UPDATE (Safely stage daily_cap change for next rollover)
+//
+// Reply Frame: Always 81 bytes:
+//   [status: u8, remaining: u64, escrowed: u64, quarantined: u64, settled: u64,
+//    daily_cap: u64, epoch: u64, wal_seq: u64, fraud_cls: u64, burst_cls: u64, flags: u64]
+
+use boros::{Linear, Tensor};
+use classification::labels as classify_labels;
+use parallel::forward as parallel_forward;
+use recovery::{
+    eval_dry_run, recover_from_wal, validate_cosign, CosignProof, ReplayGuard, SavedSlot,
+};
+use vault::{ActionPermit, PolicyVault, QuarantineCase, MAX_ESCROW_SLOTS, MAX_QUARANTINE_SLOTS};
+
+const MAX_FRAME_BYTES: usize = 262_144;
+const REPLY_LEN: usize = 81;
+
+const STATUS_OK: u8 = 0;
+const STATUS_DENY_POLICY: u8 = 1;
+const STATUS_ERR_STATE: u8 = 2;
+const STATUS_REQUIRE_COSIGN: u8 = 3;
+const STATUS_CIRCUIT_OPEN: u8 = 4;
+
+struct DaemonState {
+    vault: Option<PolicyVault>,
+    guard: ReplayGuard,
+    head_fraud: Option<Vec<Linear>>,
+    head_burst: Option<Vec<Linear>>,
+    escrows: Vec<ActionPermit>,
+    quarantines: Vec<QuarantineCase>,
+}
+
+fn read_u64_le(buf: &[u8], off: usize) -> u64
+requires { off + 8 ≤ buf.len() }
+{
+    let mut a = [0u8; 8];
+    a.copy_from_slice(&buf[off..off + 8]);
+    u64::from_le_bytes(a)
+}
+
+fn read_u32_le(buf: &[u8], off: usize) -> u32
+requires { off + 4 ≤ buf.len() }
+{
+    let mut a = [0u8; 4];
+    a.copy_from_slice(&buf[off..off + 4]);
+    u32::from_le_bytes(a)
+}
+
+fn read_f64_le(buf: &[u8], off: usize) -> f64
+requires { off + 8 ≤ buf.len() }
+{
+    let mut a = [0u8; 8];
+    a.copy_from_slice(&buf[off..off + 8]);
+    f64::from_le_bytes(a)
+}
+
+fn encode_reply(status: u8, v: &PolicyVault, fraud_cls: u64, burst_cls: u64) -> [u8; REPLY_LEN] {
+    let mut out = [0u8; REPLY_LEN];
+    let flags: u64 = (if v.circuit_open { 1 } else { 0 })
+        | ((v.ops_remaining as u64) << 8)
+        | ((v.quarantine_count as u64) << 40);
+    out[0] = status;
+    out[1..9].copy_from_slice(&v.remaining.to_le_bytes());
+    out[9..17].copy_from_slice(&v.escrowed.to_le_bytes());
+    out[17..25].copy_from_slice(&v.quarantined.to_le_bytes());
+    out[25..33].copy_from_slice(&v.settled.to_le_bytes());
+    out[33..41].copy_from_slice(&v.daily_cap.to_le_bytes());
+    out[41..49].copy_from_slice(&v.epoch.to_le_bytes());
+    out[49..57].copy_from_slice(&v.wal_seq.to_le_bytes());
+    out[57..65].copy_from_slice(&fraud_cls.to_le_bytes());
+    out[65..73].copy_from_slice(&burst_cls.to_le_bytes());
+    out[73..81].copy_from_slice(&flags.to_le_bytes());
+    out
+}
+
+fn is_intent_active(state: &DaemonState, intent_hash: u64) -> bool {
+    for p in &state.escrows {
+        if p.intent_hash == intent_hash {
+            return true;
+        }
+    }
+    for q in &state.quarantines {
+        if q.intent_hash == intent_hash {
+            return true;
+        }
+    }
+    false
+}
+
+/// Per-customer concurrency cap: max 1 active escrowed slot per customer_hash.
+fn is_customer_busy(state: &DaemonState, customer_hash: u64) -> bool {
+    for p in &state.escrows {
+        if p.customer_hash == customer_hash {
+            return true;
+        }
+    }
+    false
+}
+
+fn decode_head(mut bytes: &[u8], depth: usize) -> Option<Vec<Linear>> {
+    if depth == 0 || depth > 64 {
+        return None;
+    }
+    let mut layers = Vec::with_capacity(depth);
+    for _ in 0..depth {
+        let (layer, rest) = Linear::from_bytes_prefix(bytes)?;
+        layers.push(layer);
+        bytes = rest;
+    }
+    if !bytes.is_empty() {
+        return None;
+    }
+    Some(layers)
+}
+
+fn handle_eval(state: &mut DaemonState, body: &[u8], dry_run: bool) -> [u8; REPLY_LEN] {
+    let (Some(v), Some(head_a), Some(head_b)) =
+        (&mut state.vault, &state.head_fraud, &state.head_burst)
+    else {
+        return [STATUS_ERR_STATE; REPLY_LEN];
+    };
+
+    // Body layout (129 bytes):
+    //  0..8   amount_minor: u64
+    //  8..16  intent_hash: u64
+    // 16..24  customer_hash: u64
+    // 24..32  now_ts: u64 (authoritative Postgres DB clock)
+    // 32      cosign_valid: u8
+    // 33..41  cosign_amount: u64
+    // 41..49  cosign_epoch: u64
+    // 49..57  cosign_expires_ts: u64
+    // 57..65  cosign_nonce: u64
+    // 65..129 8 x f64 hydrated features
+    if body.len() != 129 {
+        return encode_reply(STATUS_DENY_POLICY, v, 0, 0);
+    }
+
+    let amount_minor = read_u64_le(body, 0);
+    let intent_hash = read_u64_le(body, 8);
+    let customer_hash = read_u64_le(body, 16);
+    let now_ts = read_u64_le(body, 24);
+
+    if !dry_run && !v.advance_clock(now_ts) {
+        return encode_reply(STATUS_DENY_POLICY, v, 0, 0); // Clock rollback rejected
+    }
+    if v.circuit_open {
+        return encode_reply(STATUS_CIRCUIT_OPEN, v, 0, 0);
+    }
+
+    let already_seen = intent_hash == 0
+        || state.guard.was_settled(intent_hash)
+        || is_intent_active(state, intent_hash);
+    let busy = is_customer_busy(state, customer_hash);
+
+    let feats = [
+        read_f64_le(body, 65), read_f64_le(body, 73),
+        read_f64_le(body, 81), read_f64_le(body, 89),
+        read_f64_le(body, 97), read_f64_le(body, 105),
+        read_f64_le(body, 113), read_f64_le(body, 121),
+    ];
+    let Some(x) = Tensor::from_slice(1, 8, &feats) else {
+        return encode_reply(STATUS_DENY_POLICY, v, 0, 0);
+    };
+    let Some((fraud_out, burst_out)) = parallel_forward(head_a, head_b, &x) else {
+        return encode_reply(STATUS_DENY_POLICY, v, 0, 0);
+    };
+    let (Some(fl), Some(bl)) = (classify_labels(&fraud_out), classify_labels(&burst_out)) else {
+        return encode_reply(STATUS_DENY_POLICY, v, 0, 0);
+    };
+    let fraud_cls = fl[0] as u64;
+    let burst_cls = bl[0] as u64;
+
+    if dry_run {
+        let code = eval_dry_run(v, amount_minor, fraud_cls, burst_cls, already_seen, busy);
+        return encode_reply(code, v, fraud_cls, burst_cls);
+    }
+
+    if already_seen || busy || state.escrows.len() >= MAX_ESCROW_SLOTS {
+        return encode_reply(STATUS_DENY_POLICY, v, fraud_cls, burst_cls);
+    }
+
+    let cosign = CosignProof {
+        vault_id: v.vault_id,
+        domain_id: v.domain_id,
+        epoch: read_u64_le(body, 41),
+        intent_hash,
+        amount_minor: read_u64_le(body, 33),
+        expires_at_ts: read_u64_le(body, 49),
+        cosign_nonce: read_u64_le(body, 57),
+        verified_sig: body[32] == 1,
+    };
+
+    let cosign_ok = validate_cosign(&cosign, &state.guard, v, intent_hash, amount_minor, now_ts);
+    if (fraud_cls != 0 || burst_cls != 0) && !cosign_ok {
+        return encode_reply(STATUS_REQUIRE_COSIGN, v, fraud_cls, burst_cls);
+    }
+
+    let Some(permit) = v.request_permit(amount_minor, intent_hash, customer_hash) else {
+        return encode_reply(STATUS_DENY_POLICY, v, fraud_cls, burst_cls);
+    };
+
+    if cosign_ok {
+        state.guard.burn_nonce(cosign.cosign_nonce); // Single-use burn!
+    }
+    state.escrows.push(permit);
+    encode_reply(STATUS_OK, v, fraud_cls, burst_cls)
+}
+
+fn main() -> i32 {
+    let mut state = DaemonState {
+        vault: None,
+        guard: ReplayGuard::new(),
+        head_fraud: None,
+        head_burst: None,
+        escrows: Vec::with_capacity(MAX_ESCROW_SLOTS),
+        quarantines: Vec::with_capacity(MAX_QUARANTINE_SLOTS),
+    };
+
+    loop {
+        let Some(len_bytes) = std::io::read_stdin_exact(4) else {
+            return 0;
+        };
+        let frame_len = u32::from_le_bytes(len_bytes) as usize;
+        if frame_len < 5 || frame_len > MAX_FRAME_BYTES {
+            return 2;
+        }
+        let Some(frame) = std::io::read_stdin_exact_vec(frame_len) else {
+            return 2;
+        };
+        if &frame[0..4] != b"PLK4" {
+            return 2;
+        }
+
+        let opcode = frame[4];
+        let body = &frame[5..];
+
+        let reply: [u8; REPLY_LEN] = match opcode {
+            0 => {
+                if body.len() < 6 {
+                    [STATUS_DENY_POLICY; REPLY_LEN]
+                } else {
+                    let da = body[0] as usize;
+                    let db = body[1] as usize;
+                    let len_a = read_u32_le(body, 2) as usize;
+                    if 6 + len_a > body.len() {
+                        [STATUS_DENY_POLICY; REPLY_LEN]
+                    } else {
+                        match (
+                            decode_head(&body[6..6 + len_a], da),
+                            decode_head(&body[6 + len_a..], db),
+                        ) {
+                            (Some(ha), Some(hb)) => {
+                                state.head_fraud = Some(ha);
+                                state.head_burst = Some(hb);
+                                [STATUS_OK; REPLY_LEN]
+                            }
+                            _ => [STATUS_DENY_POLICY; REPLY_LEN],
+                        }
+                    }
+                }
+            }
+            1 => {
+                // INIT_OR_REPLAY: 109B header + slots (25B each) + settled (8B each) + nonces (8B each)
+                if body.len() < 109 {
+                    [STATUS_DENY_POLICY; REPLY_LEN]
+                } else {
+                    let vault_id = read_u64_le(body, 0);
+                    let domain_id = body[8];
+                    let remaining = read_u64_le(body, 9);
+                    let escrowed = read_u64_le(body, 17);
+                    let quarantined = read_u64_le(body, 25);
+                    let settled = read_u64_le(body, 33);
+                    let daily_cap = read_u64_le(body, 41);
+                    let pending_cap = read_u64_le(body, 49);
+                    let max_per_tx = read_u64_le(body, 57);
+                    let ops_cap = read_u32_le(body, 65);
+                    let ops_rem = read_u32_le(body, 69);
+                    let wal_seq = read_u64_le(body, 73);
+                    let epoch = read_u64_le(body, 81);
+                    let last_ts = read_u64_le(body, 89);
+                    let n_slots = read_u32_le(body, 97) as usize;
+                    let n_settled = read_u32_le(body, 101) as usize;
+                    let n_nonces = read_u32_le(body, 105) as usize;
+
+                    let need = 109 + n_slots * 25 + n_settled * 8 + n_nonces * 8;
+                    if body.len() != need {
+                        [STATUS_DENY_POLICY; REPLY_LEN]
+                    } else {
+                        let mut slots = Vec::with_capacity(n_slots);
+                        let mut off = 109;
+                        for _ in 0..n_slots {
+                            slots.push(SavedSlot {
+                                is_quarantined: body[off] == 1,
+                                intent_hash: read_u64_le(body, off + 1),
+                                customer_hash: read_u64_le(body, off + 9),
+                                amount_minor: read_u64_le(body, off + 17),
+                            });
+                            off += 25;
+                        }
+                        let mut settled_hashes = Vec::with_capacity(n_settled);
+                        for _ in 0..n_settled {
+                            settled_hashes.push(read_u64_le(body, off));
+                            off += 8;
+                        }
+                        let mut nonce_hashes = Vec::with_capacity(n_nonces);
+                        for _ in 0..n_nonces {
+                            nonce_hashes.push(read_u64_le(body, off));
+                            off += 8;
+                        }
+                        match recover_from_wal(
+                            vault_id, domain_id, remaining, escrowed, quarantined, settled,
+                            daily_cap, pending_cap, max_per_tx, ops_cap, ops_rem,
+                            wal_seq, epoch, last_ts, &slots, &settled_hashes, &nonce_hashes,
+                        ) {
+                            Some((v, cases, guard)) => {
+                                let r = encode_reply(STATUS_OK, &v, 0, 0);
+                                state.vault = Some(v);
+                                state.escrows.clear();
+                                state.quarantines = cases;
+                                state.guard = guard;
+                                r
+                            }
+                            None => [STATUS_DENY_POLICY; REPLY_LEN],
+                        }
+                    }
+                }
+            }
+            2 => handle_eval(&mut state, body, false),
+            8 => handle_eval(&mut state, body, true),
+            3 | 4 | 5 => {
+                match &mut state.vault {
+                    Some(v) if body.len() >= 8 => {
+                        let intent_hash = read_u64_le(body, 0);
+                        let pos = state.escrows.iter().position(|p| p.intent_hash == intent_hash);
+                        match pos {
+                            Some(idx) => {
+                                let permit = state.escrows.swap_remove(idx);
+                                if opcode == 3 {
+                                    let _ = v.settle(permit);
+                                    state.guard.record_settled(intent_hash);
+                                } else if opcode == 4 {
+                                    let _ = v.abort_definitive(permit);
+                                } else {
+                                    let q = v.expire_to_quarantine(permit);
+                                    state.quarantines.push(q);
+                                }
+                                encode_reply(STATUS_OK, v, 0, 0)
+                            }
+                            None => encode_reply(STATUS_DENY_POLICY, v, 0, 0),
+                        }
+                    }
+                    _ => [STATUS_ERR_STATE; REPLY_LEN],
+                }
+            }
+            6 => {
+                match &mut state.vault {
+                    Some(v) if body.len() >= 9 => {
+                        let intent_hash = read_u64_le(body, 0);
+                        let paid = body[8] == 1;
+                        let pos = state.quarantines.iter().position(|q| q.intent_hash == intent_hash);
+                        match pos {
+                            Some(idx) => {
+                                let case = state.quarantines.swap_remove(idx);
+                                if paid {
+                                    let _ = v.reconcile_settled(case);
+                                    state.guard.record_settled(intent_hash);
+                                } else {
+                                    let _ = v.reconcile_unused(case);
+                                }
+                                encode_reply(STATUS_OK, v, 0, 0)
+                            }
+                            None => encode_reply(STATUS_DENY_POLICY, v, 0, 0),
+                        }
+                    }
+                    _ => [STATUS_ERR_STATE; REPLY_LEN],
+                }
+            }
+            7 => match &mut state.vault {
+                Some(v) if body.len() == 8 => {
+                    let ok = v.rollover_epoch(read_u64_le(body, 0));
+                    encode_reply(if ok { STATUS_OK } else { STATUS_DENY_POLICY }, v, 0, 0)
+                }
+                _ => [STATUS_ERR_STATE; REPLY_LEN],
+            },
+            9 => match &mut state.vault {
+                Some(v) if body.len() == 8 => {
+                    let ok = v.stage_cap_update(read_u64_le(body, 0));
+                    encode_reply(if ok { STATUS_OK } else { STATUS_DENY_POLICY }, v, 0, 0)
+                }
+                _ => [STATUS_ERR_STATE; REPLY_LEN],
+            },
+            _ => [STATUS_DENY_POLICY; REPLY_LEN],
+        };
+
+        if !std::io::write_stdout_all(&reply) {
+            return 2;
+        }
+    }
+}

@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  - job_name: "prooflock-gate"
+    static_configs:
+      - targets: ["prooflock-gate:9090"]

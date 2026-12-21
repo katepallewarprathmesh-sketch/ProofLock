@@ -1,0 +1,24 @@
+from Prim.Native.Nat use ℕ
+
+-- 4-state fail-closed conservation in exact minor units (cents / paise / credits / units)
+abbrev pub conserved4 : ℕ → ℕ → ℕ → ℕ → ℕ → Prop
+conserved4 rem esc quar set cap =
+  (rem + esc + quar + set ≡ cap)
+
+-- Fail-closed 504 timeout: funds move strictly from escrowed -> quarantined, never remaining
+abbrev pub quarantined_step : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Prop
+quarantined_step rem_old rem_new esc_old esc_new quar_old quar_new amt =
+  (rem_new ≡ rem_old)
+  ∧ (esc_new + amt ≡ esc_old)
+  ∧ (quar_new ≡ quar_old + amt)
+
+-- Monotonic authoritative clock (prevents NTP rollback from reviving expired CosignProofs)
+abbrev pub monotonic_ts : ℕ → ℕ → Prop
+monotonic_ts prev now = (prev ≤ now)
+
+-- Safe midnight epoch rollover: preserves all locked escrowed + quarantined funds
+abbrev pub rollover_safe : ℕ → ℕ → ℕ → ℕ → ℕ → Prop
+rollover_safe esc quar new_rem new_set effective_cap =
+  (esc + quar ≤ effective_cap)
+  ∧ (new_rem + esc + quar ≡ effective_cap)
+  ∧ (new_set ≡ 0)

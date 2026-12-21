@@ -1,0 +1,16 @@
+module(
+    name = "prooflock_gate",
+    version = "4.1.0",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "third_party/rattle",
+)
+
+bazel_dep(name = "boros")
+local_path_override(
+    module_name = "boros",
+    path = "third_party/boros",
+)

@@ -1,0 +1,240 @@
+#![dialect(Rust)]
+//! ProofLock Gate v4.1 — Lane B On-Chain AI Agent Spending Vault
+//! Target: Rattler 0.3.2 / rattlec v0.4.0 (Solana sBPF v3 & browser WASM)
+//! Includes 4-state conservation, Quarantine Circuit Breaker, safe epoch rollover,
+//! `system::create_or_adopt` (anti-prefund DoS), and `token::require_classic`.
+
+use sol::{log, log_u64};
+use std::account::{Account, Pubkey, key_eq, copy_key};
+use std::system;
+use std::token;
+
+const MAX_SLOTS: usize = 8;
+const SLOT_EMPTY: u8 = 0;
+const SLOT_ESCROWED: u8 = 1;
+const SLOT_QUARANTINED: u8 = 2;
+
+const ERR_NOT_OWNER: u64 = 1001;
+const ERR_NOT_AGENT: u64 = 1002;
+const ERR_NOT_COSIGNER: u64 = 1003;
+const ERR_ALREADY_INIT: u64 = 1004;
+const ERR_BAD_AMOUNT: u64 = 1005;
+const ERR_EXCEEDS_PER_TX_CAP: u64 = 1006;
+const ERR_INSUFFICIENT_REMAINING: u64 = 1007;
+const ERR_VELOCITY_EXHAUSTED: u64 = 1008;
+const ERR_DUPLICATE_INTENT: u64 = 1009;
+const ERR_NO_FREE_SLOT: u64 = 1010;
+const ERR_SLOT_NOT_FOUND: u64 = 1011;
+const ERR_WRONG_SLOT_STATE: u64 = 1012;
+const ERR_INVALID_EPOCH: u64 = 1013;
+const ERR_CONSERVATION_BROKEN: u64 = 1014;
+const ERR_NON_CLASSIC_MINT: u64 = 1015;
+const ERR_CIRCUIT_OPEN: u64 = 1016;
+
+#[repr(C)]
+struct PermitSlot {
+    state: u8,
+    _pad: [u8; 7],
+    intent_hash: u64,
+    amount_minor: u64,
+    expires_slot: u64,
+}
+
+#[repr(C)]
+struct AgentVault {
+    initialized: bool,
+    circuit_open: bool,
+    _pad: [u8; 6],
+    owner: Pubkey,
+    agent: Pubkey,
+    cosigner: Pubkey,
+    mint: Pubkey,
+    daily_cap: u64,
+    max_per_action: u64,
+    remaining: u64,
+    escrowed: u64,
+    quarantined: u64,
+    settled: u64,
+    ops_cap: u64,
+    ops_remaining: u64,
+    epoch: u64,
+    wal_seq: u64,
+    slots: [PermitSlot; 8],
+}
+
+#[total]
+fn conserved4(rem: u64, esc: u64, quar: u64, sett: u64, cap: u64) -> bool
+ensures { result ≡ ((rem + esc + quar + sett) ≡ cap) }
+{
+    rem + esc + quar + sett == cap
+}
+
+#[total]
+fn check_circuit(v: &AgentVault) -> bool {
+    let threshold = (v.daily_cap / 100) * 30;
+    threshold > 0 && v.quarantined >= threshold
+}
+
+#[accounts]
+struct InitVault {
+    #[writable] vault: Account,
+    #[signer] #[writable] owner: Account,
+    mint: Account,
+    system_program: Account,
+    token_program: Account,
+}
+
+#[accounts]
+struct AgentAction {
+    #[writable] vault: Account,
+    #[signer] agent: Account,
+}
+
+#[accounts]
+struct CosignerAction {
+    #[writable] vault: Account,
+    #[signer] cosigner: Account,
+}
+
+#[accounts]
+struct OwnerAction {
+    #[writable] vault: Account,
+    #[signer] owner: Account,
+}
+
+#[instruction(0)]
+fn init_vault(a: &InitVault, agent_key: Pubkey, cosigner_key: Pubkey, daily_cap: u64, max_per_action: u64, ops_cap: u64, bump: u8) -> u64 {
+    if daily_cap == 0 || max_per_action == 0 || max_per_action > daily_cap || ops_cap == 0 {
+        return ERR_BAD_AMOUNT;
+    }
+    if !token::require_classic(&a.token_program, &a.mint) {
+        return ERR_NON_CLASSIC_MINT;
+    }
+    let rc = system::create_or_adopt(&a.owner, &a.vault, &a.system_program, AgentVault::SIZE, b"prooflock_vault", a.owner.key.as_ptr(), bump);
+    if rc != 0 { return rc; }
+
+    let v = AgentVault::at(a.vault.data_ptr());
+    if v.initialized { return ERR_ALREADY_INIT; }
+    v.initialized = true;
+    v.circuit_open = false;
+    copy_key(v.owner.as_ptr(), a.owner.key.as_ptr());
+    copy_key(v.agent.as_ptr(), agent_key.as_ptr());
+    copy_key(v.cosigner.as_ptr(), cosigner_key.as_ptr());
+    copy_key(v.mint.as_ptr(), a.mint.key.as_ptr());
+    v.daily_cap = daily_cap;
+    v.max_per_action = max_per_action;
+    v.remaining = daily_cap;
+    v.escrowed = 0;
+    v.quarantined = 0;
+    v.settled = 0;
+    v.ops_cap = ops_cap;
+    v.ops_remaining = ops_cap;
+    v.epoch = 1;
+    v.wal_seq = 1;
+    let mut i: usize = 0;
+    while i < MAX_SLOTS {
+        v.slots[i].state = SLOT_EMPTY;
+        v.slots[i].intent_hash = 0;
+        v.slots[i].amount_minor = 0;
+        v.slots[i].expires_slot = 0;
+        i += 1;
+    }
+    log("prooflock v4.1: on-chain vault initialized");
+    0
+}
+
+#[instruction(1)]
+fn request_permit(a: &AgentAction, amount_minor: u64, intent_hash: u64, expires_slot: u64) -> u64 {
+    let v = AgentVault::at(a.vault.data_ptr());
+    if !key_eq(v.agent.as_ptr(), a.agent.key.as_ptr()) { return ERR_NOT_AGENT; }
+    if v.circuit_open { return ERR_CIRCUIT_OPEN; }
+    if amount_minor == 0 || intent_hash == 0 { return ERR_BAD_AMOUNT; }
+    if amount_minor > v.max_per_action { return ERR_EXCEEDS_PER_TX_CAP; }
+    if amount_minor > v.remaining { return ERR_INSUFFICIENT_REMAINING; }
+    if v.ops_remaining == 0 { return ERR_VELOCITY_EXHAUSTED; }
+
+    let mut free_idx = MAX_SLOTS;
+    let mut i: usize = 0;
+    while i < MAX_SLOTS {
+        if v.slots[i].state != SLOT_EMPTY && v.slots[i].intent_hash == intent_hash {
+            return ERR_DUPLICATE_INTENT;
+        }
+        if v.slots[i].state == SLOT_EMPTY && free_idx == MAX_SLOTS {
+            free_idx = i;
+        }
+        i += 1;
+    }
+    if free_idx == MAX_SLOTS { return ERR_NO_FREE_SLOT; }
+
+    v.remaining -= amount_minor;
+    v.escrowed += amount_minor;
+    v.ops_remaining -= 1;
+    v.wal_seq += 1;
+    v.slots[free_idx].state = SLOT_ESCROWED;
+    v.slots[free_idx].intent_hash = intent_hash;
+    v.slots[free_idx].amount_minor = amount_minor;
+    v.slots[free_idx].expires_slot = expires_slot;
+
+    if !conserved4(v.remaining, v.escrowed, v.quarantined, v.settled, v.daily_cap) {
+        return ERR_CONSERVATION_BROKEN;
+    }
+    log_u64(intent_hash, amount_minor, v.remaining, v.escrowed, v.wal_seq);
+    0
+}
+
+#[instruction(4)]
+fn quarantine_permit(a: &AgentAction, intent_hash: u64) -> u64 {
+    let v = AgentVault::at(a.vault.data_ptr());
+    if !key_eq(v.agent.as_ptr(), a.agent.key.as_ptr()) { return ERR_NOT_AGENT; }
+    let mut i: usize = 0;
+    while i < MAX_SLOTS {
+        if v.slots[i].state == SLOT_ESCROWED && v.slots[i].intent_hash == intent_hash {
+            let amt = v.slots[i].amount_minor;
+            v.escrowed -= amt;
+            v.quarantined += amt;
+            v.slots[i].state = SLOT_QUARANTINED;
+            v.circuit_open = check_circuit(v);
+            v.wal_seq += 1;
+            return 0;
+        }
+        i += 1;
+    }
+    ERR_SLOT_NOT_FOUND
+}
+
+#[instruction(5)]
+fn reconcile_quarantine(a: &CosignerAction, intent_hash: u64, downstream_paid: bool) -> u64 {
+    let v = AgentVault::at(a.vault.data_ptr());
+    if !key_eq(v.cosigner.as_ptr(), a.cosigner.key.as_ptr()) { return ERR_NOT_COSIGNER; }
+    let mut i: usize = 0;
+    while i < MAX_SLOTS {
+        if v.slots[i].state == SLOT_QUARANTINED && v.slots[i].intent_hash == intent_hash {
+            let amt = v.slots[i].amount_minor;
+            v.quarantined -= amt;
+            if downstream_paid { v.settled += amt; } else { v.remaining += amt; }
+            v.slots[i].state = SLOT_EMPTY;
+            v.slots[i].intent_hash = 0;
+            v.slots[i].amount_minor = 0;
+            v.circuit_open = check_circuit(v);
+            v.wal_seq += 1;
+            return 0;
+        }
+        i += 1;
+    }
+    ERR_WRONG_SLOT_STATE
+}
+
+#[instruction(6)]
+fn rollover_epoch(a: &OwnerAction, next_epoch: u64) -> u64 {
+    let v = AgentVault::at(a.vault.data_ptr());
+    if !key_eq(v.owner.as_ptr(), a.owner.key.as_ptr()) { return ERR_NOT_OWNER; }
+    if next_epoch <= v.epoch { return ERR_INVALID_EPOCH; }
+    let locked = v.escrowed + v.quarantined;
+    v.remaining = v.daily_cap - locked;
+    v.settled = 0;
+    v.ops_remaining = v.ops_cap;
+    v.epoch = next_epoch;
+    v.circuit_open = check_circuit(v);
+    v.wal_seq += 1;
+    0
+}

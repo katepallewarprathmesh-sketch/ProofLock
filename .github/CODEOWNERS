@@ -1,0 +1,5 @@
+# Mandatory Security / Formal Methods sign-off before contracts can be edited
+/kernel-rattle/specs/          @security-reviewers
+/kernel-rattle/proofs/         @security-reviewers
+/.github/workflows/            @security-reviewers
+/passport/proof-passport.json  @security-reviewers

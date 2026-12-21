@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: prooflock
+      POSTGRES_USER: prooflock
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_only_change_me}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ../gateway/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prooflock"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  prooflock-gate:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    environment:
+      DATABASE_URL: postgres://prooflock:${POSTGRES_PASSWORD:-dev_only_change_me}@postgres:5432/prooflock?sslmode=disable
+      PROOFLOCK_ENGINE_MODE: ${PROOFLOCK_ENGINE_MODE:-parity-only}
+      PROOFLOCK_ROLLOUT_MODE: ${PROOFLOCK_ROLLOUT_MODE:-cosign}
+      PROOFLOCK_COSIGN_HMAC_KEY: ${PROOFLOCK_COSIGN_HMAC_KEY:-replace_with_32byte_secret}
+      STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_replace_me}
+    tmpfs:
+      - /tmp:size=16m
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+volumes:
+  pg_data:

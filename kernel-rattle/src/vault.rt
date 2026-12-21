@@ -1,0 +1,302 @@
+// Plain Rattle v4.1 — 4-state PolicyVault with Circuit Breaker, Monotonic Clock,
+// Safe Mid-Epoch Policy Cap Staging, and Linear Resource Tokens (NO Copy, NO Drop).
+
+pub const MAX_ESCROW_SLOTS: usize = 64;
+pub const MAX_QUARANTINE_SLOTS: usize = 256;
+pub const CIRCUIT_BREAKER_PCT: u64 = 30; // Auto-trip Circuit Open if >= 30% of cap is quarantined
+
+pub enum ResourceDomain {
+    UsdCents = 1,
+    InrPaise = 2,
+    EurCents = 3,
+    GpuCredits = 4,
+    StockUnits = 5,
+}
+
+pub enum CircuitState {
+    Closed = 0,
+    Open = 1,
+}
+
+/// Linear active permit (NO Copy, NO Drop).
+/// Must be consumed by settle(), abort_definitive(), or expire_to_quarantine().
+pub struct ActionPermit {
+    pub amount_minor: u64,
+    pub intent_hash: u64,
+    pub customer_hash: u64,
+}
+
+/// Linear fail-closed timeout token (NO Copy, NO Drop).
+/// Must be consumed by reconcile_settled() or reconcile_unused().
+pub struct QuarantineCase {
+    pub amount_minor: u64,
+    pub intent_hash: u64,
+    pub customer_hash: u64,
+}
+
+pub struct PolicyVault {
+    pub vault_id: u64,
+    pub domain_id: u8,
+    pub remaining: u64,
+    pub escrowed: u64,
+    pub quarantined: u64,
+    pub settled: u64,
+    pub daily_cap: u64,
+    pub pending_daily_cap: u64, // Staged cap reduction applied safely on next epoch rollover
+    pub max_per_action: u64,
+    pub ops_cap: u32,
+    pub ops_remaining: u32,
+    pub epoch: u64,
+    pub wal_seq: u64,
+    pub last_seen_ts: u64,
+    pub quarantine_count: usize,
+    pub circuit_open: bool,
+    // Erased at runtime: mathematically guarantees zero conservation drift
+    ghost inv_conserved: {
+        specs.conserved4 self.remaining self.escrowed self.quarantined self.settled self.daily_cap
+    },
+}
+
+impl PolicyVault {
+    #[total]
+    pub fn should_trip_circuit(quarantined: u64, daily_cap: u64, quarantine_count: usize) -> bool {
+        if quarantine_count + 1 >= MAX_QUARANTINE_SLOTS {
+            return true;
+        }
+        // Avoid overflow: threshold = (daily_cap / 100) * 30
+        let pct_threshold = (daily_cap / 100) * CIRCUIT_BREAKER_PCT;
+        pct_threshold > 0 && quarantined >= pct_threshold
+    }
+
+    #[total]
+    pub fn from_snapshot(
+        vault_id: u64,
+        domain_id: u8,
+        remaining: u64,
+        escrowed: u64,
+        quarantined: u64,
+        settled: u64,
+        daily_cap: u64,
+        pending_daily_cap: u64,
+        max_per_action: u64,
+        ops_cap: u32,
+        ops_remaining: u32,
+        wal_seq: u64,
+        epoch: u64,
+        last_seen_ts: u64,
+        quarantine_count: usize,
+    ) -> Option<Self> {
+        if domain_id < 1 || domain_id > 5 || daily_cap == 0 || max_per_action == 0 {
+            return None;
+        }
+        let s1 = remaining.checked_add(escrowed)?;
+        let s2 = s1.checked_add(quarantined)?;
+        let total = s2.checked_add(settled)?;
+        if total != daily_cap {
+            return None;
+        }
+        let eff_pending = if pending_daily_cap == 0 { daily_cap } else { pending_daily_cap };
+        let circuit_open = Self::should_trip_circuit(quarantined, daily_cap, quarantine_count);
+        Some(PolicyVault {
+            vault_id,
+            domain_id,
+            remaining,
+            escrowed,
+            quarantined,
+            settled,
+            daily_cap,
+            pending_daily_cap: eff_pending,
+            max_per_action,
+            ops_cap,
+            ops_remaining,
+            epoch,
+            wal_seq,
+            last_seen_ts,
+            quarantine_count,
+            circuit_open,
+        })
+    }
+
+    /// Enforces strictly monotonic database timestamps (blocks NTP rollback attacks).
+    #[total]
+    pub fn advance_clock(&mut self, now_ts: u64) -> bool
+    ensures { result ≡ true → specs.monotonic_ts self.old.last_seen_ts self.new.last_seen_ts }
+    {
+        if now_ts < self.last_seen_ts {
+            return false;
+        }
+        self.last_seen_ts = now_ts;
+        true
+    }
+
+    #[total]
+    pub fn request_permit(
+        &mut self,
+        amount_minor: u64,
+        intent_hash: u64,
+        customer_hash: u64,
+    ) -> Option<ActionPermit>
+    requires { self.old.wal_seq < u64::MAX }
+    ensures {
+        specs.conserved4
+            self.new.remaining self.new.escrowed self.new.quarantined self.new.settled self.new.daily_cap
+    }
+    {
+        if self.circuit_open
+            || amount_minor == 0
+            || amount_minor > self.max_per_action
+            || amount_minor > self.remaining
+            || self.ops_remaining == 0
+        {
+            return None;
+        }
+        self.remaining = self.remaining - amount_minor;
+        self.escrowed = self.escrowed + amount_minor;
+        self.ops_remaining = self.ops_remaining - 1;
+        self.wal_seq = self.wal_seq + 1;
+        Some(ActionPermit {
+            amount_minor,
+            intent_hash,
+            customer_hash,
+        })
+    }
+
+    #[total]
+    pub fn settle(&mut self, permit: ActionPermit) -> u64
+    requires { permit.amount_minor ≤ self.old.escrowed ∧ self.old.wal_seq < u64::MAX }
+    {
+        let ActionPermit { amount_minor, .. } = permit;
+        self.escrowed = self.escrowed - amount_minor;
+        self.settled = self.settled + amount_minor;
+        self.wal_seq = self.wal_seq + 1;
+        self.wal_seq
+    }
+
+    #[total]
+    pub fn abort_definitive(&mut self, permit: ActionPermit) -> u64
+    requires { permit.amount_minor ≤ self.old.escrowed ∧ self.old.wal_seq < u64::MAX }
+    {
+        let ActionPermit { amount_minor, .. } = permit;
+        self.escrowed = self.escrowed - amount_minor;
+        self.remaining = self.remaining + amount_minor;
+        self.wal_seq = self.wal_seq + 1;
+        self.wal_seq
+    }
+
+    #[total]
+    pub fn expire_to_quarantine(&mut self, permit: ActionPermit) -> QuarantineCase
+    requires {
+        permit.amount_minor ≤ self.old.escrowed
+        ∧ self.old.wal_seq < u64::MAX
+        ∧ self.old.quarantine_count < MAX_QUARANTINE_SLOTS
+    }
+    ensures {
+        specs.quarantined_step
+            self.old.remaining self.new.remaining
+            self.old.escrowed self.new.escrowed
+            self.old.quarantined self.new.quarantined
+            permit.amount_minor
+    }
+    {
+        let ActionPermit { amount_minor, intent_hash, customer_hash } = permit;
+        self.escrowed = self.escrowed - amount_minor;
+        self.quarantined = self.quarantined + amount_minor;
+        self.quarantine_count = self.quarantine_count + 1;
+        self.circuit_open = Self::should_trip_circuit(
+            self.quarantined,
+            self.daily_cap,
+            self.quarantine_count,
+        );
+        self.wal_seq = self.wal_seq + 1;
+        QuarantineCase { amount_minor, intent_hash, customer_hash }
+    }
+
+    #[total]
+    pub fn reconcile_settled(&mut self, case: QuarantineCase) -> u64
+    requires {
+        case.amount_minor ≤ self.old.quarantined
+        ∧ self.old.quarantine_count > 0
+        ∧ self.old.wal_seq < u64::MAX
+    }
+    {
+        let QuarantineCase { amount_minor, .. } = case;
+        self.quarantined = self.quarantined - amount_minor;
+        self.settled = self.settled + amount_minor;
+        self.quarantine_count = self.quarantine_count - 1;
+        self.circuit_open = Self::should_trip_circuit(
+            self.quarantined,
+            self.daily_cap,
+            self.quarantine_count,
+        );
+        self.wal_seq = self.wal_seq + 1;
+        self.wal_seq
+    }
+
+    #[total]
+    pub fn reconcile_unused(&mut self, case: QuarantineCase) -> u64
+    requires {
+        case.amount_minor ≤ self.old.quarantined
+        ∧ self.old.quarantine_count > 0
+        ∧ self.old.wal_seq < u64::MAX
+    }
+    {
+        let QuarantineCase { amount_minor, .. } = case;
+        self.quarantined = self.quarantined - amount_minor;
+        self.remaining = self.remaining + amount_minor;
+        self.quarantine_count = self.quarantine_count - 1;
+        self.circuit_open = Self::should_trip_circuit(
+            self.quarantined,
+            self.daily_cap,
+            self.quarantine_count,
+        );
+        self.wal_seq = self.wal_seq + 1;
+        self.wal_seq
+    }
+
+    /// FIX v4.1: Safely stage a daily_cap update without risking underflow against active locks.
+    #[total]
+    pub fn stage_cap_update(&mut self, new_cap: u64) -> bool
+    requires { self.old.wal_seq < u64::MAX }
+    {
+        if new_cap == 0 || new_cap < self.max_per_action {
+            return false;
+        }
+        self.pending_daily_cap = new_cap;
+        self.wal_seq = self.wal_seq + 1;
+        true
+    }
+
+    /// Safe midnight rollover: applies `pending_daily_cap` ONLY if it covers active locks,
+    /// otherwise clamps effective_cap = max(pending_daily_cap, escrowed + quarantined) so
+    /// conservation NEVER breaks and subtraction NEVER underflows.
+    #[total]
+    pub fn rollover_epoch(&mut self, next_epoch: u64) -> bool
+    requires { self.old.wal_seq < u64::MAX }
+    ensures {
+        specs.conserved4
+            self.new.remaining self.new.escrowed self.new.quarantined self.new.settled self.new.daily_cap
+    }
+    {
+        if next_epoch <= self.epoch {
+            return false;
+        }
+        let locked = self.escrowed + self.quarantined;
+        let effective_cap = if self.pending_daily_cap >= locked {
+            self.pending_daily_cap
+        } else {
+            locked
+        };
+        self.daily_cap = effective_cap;
+        self.remaining = effective_cap - locked;
+        self.settled = 0;
+        self.ops_remaining = self.ops_cap;
+        self.epoch = next_epoch;
+        self.circuit_open = Self::should_trip_circuit(
+            self.quarantined,
+            self.daily_cap,
+            self.quarantine_count,
+        );
+        self.wal_seq = self.wal_seq + 1;
+        true
+    }
+}
