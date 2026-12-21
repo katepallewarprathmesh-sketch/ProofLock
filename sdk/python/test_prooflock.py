@@ -9,6 +9,8 @@ import json
 import struct
 import threading
 import unittest
+import uuid
+from unittest import mock
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -158,6 +160,33 @@ class ClientTests(unittest.TestCase):
         for bad in (0, -5, 65.0, True):
             with self.assertRaises(ValueError):
                 self.client.authorize("ok-x", "cust_9", bad)  # type: ignore[arg-type]
+
+    def test_amount_shorthand_auto_intent(self):
+        fixed = uuid.UUID(int=9)
+        with mock.patch.object(prooflock.uuid, "uuid4", return_value=fixed):
+            decision = self.client.authorize(amount="65.00")
+        self.assertTrue(decision.allowed)
+        sent = _StubHandler.last_body
+        self.assertEqual(sent["amount_minor"], 6500)
+        self.assertEqual(sent["customer_id"], "default")
+        self.assertEqual(sent["intent_id"], f"intent-{fixed.hex}")
+
+    def test_amount_and_amount_minor_mutually_exclusive(self):
+        with self.assertRaises(ValueError):
+            self.client.authorize(amount="1.00", amount_minor=100)
+
+    def test_authorize_or_raise_one_arg(self):
+        decision = self.client.authorize_or_raise(amount="65.00")
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.wal_seq, 5)
+        self.assertEqual(_StubHandler.last_body["amount_minor"], 6500)
+
+    def test_managed_local_noop_when_gateway_up(self):
+        for managed in (
+            prooflock.ensure_local_gateway(self.client.base_url),
+            ProofLockClient.managed_local(self.client.base_url),
+        ):
+            self.assertEqual(managed.base_url, self.client.base_url)
 
     def test_network_error(self):
         dead = ProofLockClient("http://127.0.0.1:1", metrics_url="http://127.0.0.1:1",

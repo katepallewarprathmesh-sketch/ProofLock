@@ -1,19 +1,26 @@
 # Integrating ProofLock Gate in minutes
 
-ProofLock is a **spending firewall for autonomous agents**: your code asks
-“may I move this money?” *before* it calls Stripe/Razorpay/your ledger, and
-the gateway answers from a formally verified vault (hard daily cap,
-per-action cap, velocity window, Boros ML risk heads, quarantine circuit
-breaker) — fail-closed on any doubt.
+ProofLock is a **spending firewall for autonomous agents built on
+Anthropic's Rattle + AnTT**: your code asks “may I move this money?” *before*
+it calls Stripe/Razorpay/your ledger, and the gateway answers from the
+Rattle-backed formally verified vault (hard daily cap, per-action cap,
+velocity window, Boros ML risk heads, quarantine circuit breaker) —
+fail-closed on any doubt.
 
-There are three equally easy ways in, all **zero-dependency** (no pip/npm
-installs for the clients — copy one file):
+The Rattle specs/proofs/Bazel build are ProofLock maintainers' verification
+lane. Integrators use only the gateway/SDK/CLI — no Rattle build, no manual
+cent conversion for simple calls, and no intent-ID minting unless you need an
+explicit retry-stable ID.
+
+There are three equally easy ways in, all **zero-dependency**. Package
+metadata is provided for local installs (`pip install ./sdk/python`,
+`npm install ./sdk/node`); copying the single source file also works.
 
 | Path | For whom | Start here |
 |---|---|---|
-| **Python SDK** | Python backends/jobs | [`sdk/python/prooflock.py`](sdk/python/prooflock.py) |
-| **Node SDK** | Node/TS services | [`sdk/node/prooflock.mjs`](sdk/node/prooflock.mjs) |
-| **CLI** | Terminal, CI, debugging | [`cli/prooflock.py`](cli/prooflock.py) (`chmod +x`, copy anywhere) |
+| **Python SDK** | Python backends/jobs | `pip install ./sdk/python` or [`sdk/python/prooflock.py`](sdk/python/prooflock.py) |
+| **Node SDK** | Node/TS services | `npm install ./sdk/node` or [`sdk/node/prooflock.mjs`](sdk/node/prooflock.mjs) |
+| **CLI** | Terminal, CI, debugging | [`scripts/install.sh`](scripts/install.sh) / [`scripts/install.ps1`](scripts/install.ps1) one-line installers, or [`cli/prooflock.py`](cli/prooflock.py) |
 | raw HTTP | Go/Java/etc. | `POST /v4/egress` (below) |
 
 Runnable copy-paste examples: [`examples/python_checkout.py`](examples/python_checkout.py),
@@ -21,16 +28,19 @@ Runnable copy-paste examples: [`examples/python_checkout.py`](examples/python_ch
 
 ---
 
-## 1. Run a local gateway (60 seconds)
+## 1. Start a local gateway (one command)
 
 ```bash
-cd deploy
-cp policy.yaml policy.local.yaml   # reference defaults; see "Scope notes"
-docker compose up --build
+# macOS/Linux (Windows PowerShell: irm https://raw.githubusercontent.com/katepallewarprathmesh-sketch/ProofLock/main/scripts/install.ps1 | iex)
+curl -fsSL https://raw.githubusercontent.com/katepallewarprathmesh-sketch/ProofLock/main/scripts/install.sh | bash
+
+cd ProofLock                 # checkout root (or run: python3 cli/prooflock.py up)
+prooflock up                 # starts the stack only when the gateway is not reachable
 ```
 
 This starts Postgres + the HA Go gateway (`PROOFLOCK_ENGINE_MODE=parity-only`, so it
 runs anywhere; use `strict-dual` on Linux x86-64 AVX2 for the Rattle primary engine).
+Manual alternative: `cd deploy && docker compose up --build`.
 
 | Endpoint | Port | Purpose |
 |---|---|---|
@@ -51,20 +61,22 @@ Use a **fresh `intent_id` per smoke test** — settled intents are deduped by de
 
 ---
 
-## 2. Python (3 lines)
+## 2. Python (install locally, then one call)
+
+```bash
+pip install ./sdk/python    # from a checkout; or copy sdk/python/prooflock.py into your project
+```
 
 ```python
-import sys; sys.path.insert(0, "sdk/python")     # or copy prooflock.py into your project
-from prooflock import ProofLockClient, to_minor
+from prooflock import ProofLockClient
 
-client = ProofLockClient()                       # $PROOFLOCK_BASE_URL or http://localhost:8080
-client.authorize_or_raise(                       # raises on deny / cosign / circuit-open
-    intent_id="refund_42",                       # stable per payment attempt
-    customer_id="cust_9",
-    amount_minor=to_minor("65.00"),              # exact decimal → 6500 minor units
-)
-charge_customer()                                # reached ONLY when settled
+client = ProofLockClient.managed_local()        # local zero-config auto-start; hosted: ProofLockClient()
+client.authorize_or_raise(amount="65.00")       # intent/customer/decimal conversion handled; raises unless settled
+charge_customer()                               # reached ONLY when settled
 ```
+
+For a retryable payment, pass a stable explicit intent (recommended):
+`client.authorize_or_raise(intent_id="refund_42", customer_id="cust_9", amount="65.00")`.
 
 `authorize()` (non-raising) returns a `Decision` with `.allowed`,
 `.needs_cosign`, `.is_shadow`, `.wal_seq`, `.remaining_minor`, `.fraud_cls`,
@@ -72,17 +84,20 @@ charge_customer()                                # reached ONLY when settled
 
 ## 3. Node / TypeScript
 
-```js
-import { ProofLockClient, toMinor } from "./sdk/node/prooflock.mjs";
+```bash
+npm install ./sdk/node    # from your project, pointing at this folder; or copy sdk/node/prooflock.mjs
+```
 
-const client = new ProofLockClient();
-await client.authorizeOrThrow({
-  intentId: "refund_42",
-  customerId: "cust_9",
-  amountMinor: toMinor("65.00"),
-});
+```js
+import { ProofLockClient } from "prooflock-gate"; // or ./prooflock.mjs when copied
+
+const client = await ProofLockClient.managedLocal(); // local zero-config auto-start; hosted: new ProofLockClient()
+await client.authorizeOrThrow({ amount: "65.00" });  // intent/customer/decimal conversion handled
 await chargeCustomer(); // only when settled
 ```
+
+For a retryable payment, pass a stable explicit intent:
+`authorizeOrThrow({ intentId: "refund_42", customerId: "cust_9", amount: "65.00" })`.
 
 Plain `authorize({ intentId, customerId, amountMinor, cosign })` returns the
 decision object without throwing for gateway rejections. TypeScript users:
@@ -92,13 +107,17 @@ the client is dependency-free ESM; add your own `.d.ts` or import as-is with
 ## 4. CLI (terminal & CI)
 
 ```bash
-chmod +x cli/prooflock.py        # then copy/symlink it as `prooflock` anywhere
-
-prooflock passport
+prooflock up                                      # start local stack only if needed
+prooflock authorize --auto-up --amount 65.00      # zero-overhead: intent + customer default
 prooflock authorize --intent-id refund_42 --customer-id cust_9 --amount 65.00
 prooflock authorize --intent-id refund_42 --customer-id cust_9 --amount-minor 6500 --json
-prooflock health                 # metrics port /healthz
+prooflock passport
+prooflock health                                  # metrics port /healthz
+prooflock down                                    # stop local stack (keeps data volumes)
 ```
+
+Omitted intent/customer values default for simple calls; pass a stable
+`--intent-id` whenever the same payment may be retried.
 
 `authorize` exit codes (script-friendly): `0` settled · `1` denied ·
 `2` error/unreachable · `3` REQUIRE_HUMAN_COSIGN · `4` CIRCUIT_OPEN.
@@ -114,8 +133,9 @@ Content-Type: application/json
 ```
 
 Amounts are **integer minor units** (USD cents, INR paise, shares, GPU
-credits…). Never compute them with floats — the SDKs’ `to_minor`/`toMinor`
-parse decimal strings exactly.
+credits…) on the wire. Never compute them with floats — the SDKs handle this
+for simple calls via `amount="65.00"` / `{ amount: "65.00" }` (exact decimal
+parsing), and raw HTTP callers should do the equivalent conversion.
 
 ```go
 // Go sketch (stdlib only)
@@ -189,6 +209,7 @@ client.authorize_or_raise("refund_42", "cust_9", 6500, cosign=proof)
 | Rollout mode (gateway) | `PROOFLOCK_ROLLOUT_MODE` | `cosign` (`shadow`/`cosign`/`enforce`) |
 | Engine mode (gateway) | `PROOFLOCK_ENGINE_MODE` | `parity-only` (dev) / `strict-dual` (x86-64 prod) |
 | Cosign HMAC secret (gateway + local signing) | `PROOFLOCK_COSIGN_HMAC_KEY` | dev placeholder — replace in prod |
+| Local compose file (auto-up) | `PROOFLOCK_COMPOSE_FILE` | searched upward from cwd |
 
 ## Security notes for production
 
@@ -208,6 +229,7 @@ client.authorize_or_raise("refund_42", "cust_9", 6500, cosign=proof)
   the reference policy those values mirror. For multi-tenant deployments,
   initialize one vault per tenant/domain at boot (or extend the gateway) —
   the client SDKs stay the same.
+- **Rattle is the foundation, not an integrator dependency:** `kernel-rattle/` specs/proofs are maintained inside ProofLock; applications integrate through the gateway/SDK/CLI only.
 - Amounts are integer minor units in a single vault currency per deployment.
 - The live demo at https://prooflock-two.vercel.app is a client-side
   simulator of this exact protocol — useful for exploring outcomes, but the

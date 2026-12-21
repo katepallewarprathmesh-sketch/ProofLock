@@ -20,6 +20,18 @@ Quick start::
     elif decision.needs_cosign:
         queue_for_slack_approval(decision)
 
+Zero-overhead form (intent auto-generated, amount auto-converted)::
+
+    client.authorize_or_raise(amount="65.00")   # that's it
+
+Zero-config local dev (auto-starts the gateway stack via docker compose
+when run inside a ProofLock checkout, otherwise just connects)::
+
+    client = ProofLockClient.managed_local()    # or ensure_local_gateway()
+
+Underneath, ProofLock runs Anthropic's Rattle verified kernel — you never
+touch Rattle specs/proofs/Bazel; the gateway + this client handle it all.
+
 Requirements: Python 3.9+. Copy this single file into your project, or add
 ``sdk/python`` to your path. No pip install needed.
 """
@@ -30,12 +42,18 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import struct
+import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any, Optional, Union
 
 __all__ = [
@@ -49,6 +67,9 @@ __all__ = [
     "CircuitOpen",
     "to_minor",
     "sign_cosign",
+    "find_compose_file",
+    "ensure_local_gateway",
+    "managed_local_gateway",
 ]
 
 __version__ = "0.1.0"
@@ -303,17 +324,32 @@ class ProofLockClient:
             raise ProofLockError(f"cannot reach ProofLock at {url}: {exc}") from exc
 
     # -- API ---------------------------------------------------------------
-    def authorize(self, intent_id: str, customer_id: str, amount_minor: int,
-                  *, cosign: Optional[CosignProof] = None) -> Decision:
+    def authorize(self, intent_id: Optional[str] = None, customer_id: str = "default",
+                  amount_minor: Optional[int] = None, *,
+                  amount: Union[str, int, Decimal, None] = None,
+                  cosign: Optional[CosignProof] = None) -> Decision:
         """Evaluate one spending intent. Never raises for gateway rejections —
         inspect the returned :class:`Decision` (``allowed``/``needs_cosign``) or
         use :meth:`authorize_or_raise`. Raises :class:`ProofLockError` only on
-        transport failures."""
+        transport failures.
+
+        Zero-overhead form: ``authorize(amount="65.00")`` — intent_id is
+        auto-generated and customer_id defaults to ``"default"`` when omitted.
+        Give exactly one of ``amount_minor`` (int, minor units) or ``amount``
+        (major units like ``"65.00"``, converted exactly). For payments you
+        may retry, pass a stable ``intent_id`` explicitly."""
+        if amount_minor is not None and amount is not None:
+            raise ValueError("give only one of amount_minor / amount")
+        if amount_minor is None:
+            if amount is None:
+                raise ValueError(
+                    "amount_minor (minor units) or amount (major units, e.g. '65.00') is required")
+            amount_minor = to_minor(amount)
         if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) \
                 or amount_minor <= 0:
             raise ValueError("amount_minor must be a positive int (minor units, e.g. cents)")
         if not intent_id:
-            raise ValueError("intent_id is required (stable unique id per payment attempt)")
+            intent_id = f"intent-{uuid.uuid4().hex}"
         payload: dict[str, Any] = {
             "intent_id": intent_id,
             "customer_id": customer_id,
@@ -324,12 +360,17 @@ class ProofLockClient:
         code, text = self._request("POST", f"{self.base_url}/v4/egress", payload)
         return Decision.from_response(code, text)
 
-    def authorize_or_raise(self, intent_id: str, customer_id: str, amount_minor: int,
-                           *, cosign: Optional[CosignProof] = None) -> Decision:
+    def authorize_or_raise(self, intent_id: Optional[str] = None,
+                           customer_id: str = "default",
+                           amount_minor: Optional[int] = None, *,
+                           amount: Union[str, int, Decimal, None] = None,
+                           cosign: Optional[CosignProof] = None) -> Decision:
         """Fail-closed helper: returns only on SETTLED (or a shadow dry-run that
         *would* settle); raises CosignRequired / ProofLockDenied / CircuitOpen
-        otherwise. Call your upstream only after this returns."""
-        decision = self.authorize(intent_id, customer_id, amount_minor, cosign=cosign)
+        otherwise. Call your upstream only after this returns.
+        Zero-overhead form: ``authorize_or_raise(amount="65.00")``."""
+        decision = self.authorize(intent_id, customer_id, amount_minor,
+                                  amount=amount, cosign=cosign)
         if decision.allowed:
             return decision
         if decision.is_shadow:
@@ -371,8 +412,99 @@ class ProofLockClient:
             return False
         return code == 200 and text.strip() == "ok"
 
+    @classmethod
+    def managed_local(cls, base_url: Optional[str] = None, **kwargs: Any) -> "ProofLockClient":
+        """Zero-config local client: connects to the gateway, auto-starting the
+        local docker-compose stack first if needed (inside a ProofLock
+        checkout). The stack is left running for reuse. See
+        :func:`ensure_local_gateway`."""
+        return ensure_local_gateway(base_url, **kwargs)
+
     def __enter__(self) -> "ProofLockClient":
         return self
 
     def __exit__(self, *exc: object) -> None:
         return None
+
+
+# ---------------------------------------------------------------------------
+# Zero-overhead local gateway bring-up (dev convenience; production servers
+# should run the gateway as a managed service instead).
+# ---------------------------------------------------------------------------
+
+def find_compose_file(start: Union[str, Path, None] = None) -> Optional[Path]:
+    """Find ``deploy/docker-compose.yml`` walking up from ``start`` (or cwd),
+    honouring ``$PROOFLOCK_COMPOSE_FILE`` when set."""
+    override = os.environ.get("PROOFLOCK_COMPOSE_FILE")
+    if override:
+        candidate = Path(override).expanduser()
+        return candidate if candidate.is_file() else None
+    current = Path(start).expanduser().resolve() if start else Path.cwd()
+    for parent in (current, *current.parents):
+        candidate = parent / "deploy" / "docker-compose.yml"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _gateway_reachable(client: "ProofLockClient") -> bool:
+    try:
+        client.passport()
+        return True
+    except ProofLockError:
+        return False
+
+
+def ensure_local_gateway(base_url: Optional[str] = None, *,
+                         repo_root: Union[str, Path, None] = None,
+                         timeout_s: float = 120.0, poll_s: float = 2.0) -> "ProofLockClient":
+    """Return a ready client, auto-starting the local stack if necessary.
+
+    If the gateway already answers, this is a no-op. Otherwise it locates
+    ``deploy/docker-compose.yml`` above the current directory (or under
+    ``repo_root``), runs ``docker compose up -d --build``, and waits for
+    ``/v4/passport`` to respond. Raises :class:`ProofLockError` with the
+    manual command to run when docker/compose is unavailable — never
+    silently pretends authorization succeeded.
+    """
+    client = ProofLockClient(base_url)
+    if _gateway_reachable(client):
+        return client
+    shown = base_url or os.environ.get("PROOFLOCK_BASE_URL") or client.base_url
+    compose = find_compose_file(repo_root)
+    if compose is None:
+        raise ProofLockError(
+            f"ProofLock gateway is not reachable at {shown} and no "
+            f"deploy/docker-compose.yml was found above {Path.cwd()}. "
+            "Start it with: cd deploy && docker compose up --build "
+            "(or set PROOFLOCK_BASE_URL / PROOFLOCK_COMPOSE_FILE).")
+    if shutil.which("docker") is None:
+        raise ProofLockError(
+            f"ProofLock gateway is not reachable at {shown} and docker was "
+            "not found on PATH. Install Docker, or start the gateway "
+            f"manually: docker compose -f {compose} up --build")
+    try:
+        proc = subprocess.run(
+            ["docker", "compose", "-f", str(compose), "up", "-d", "--build"],
+            capture_output=True, text=True, timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ProofLockError(f"docker compose up could not run: {exc}") from exc
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip()[-500:]
+        raise ProofLockError(
+            f"docker compose up failed ({proc.returncode}): {tail}")
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if _gateway_reachable(client):
+            return client
+        time.sleep(poll_s)
+    raise ProofLockError(
+        f"gateway did not become reachable at {shown} within {timeout_s:.0f}s "
+        f"after docker compose up (file: {compose}). "
+        f"Check: docker compose -f {compose} logs prooflock-gate")
+
+
+@contextmanager
+def managed_local_gateway(base_url: Optional[str] = None, **kwargs: Any):
+    """Context manager yielding a ready local client (stack left running)."""
+    yield ensure_local_gateway(base_url, **kwargs)

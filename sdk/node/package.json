@@ -1,0 +1,25 @@
+{
+  "name": "prooflock-gate",
+  "version": "0.1.0",
+  "description": "Zero-dependency Node client for ProofLock Gate — the formally verified (Anthropic Rattle) spending firewall for AI agents.",
+  "type": "module",
+  "main": "./prooflock.mjs",
+  "module": "./prooflock.mjs",
+  "exports": {
+    ".": "./prooflock.mjs"
+  },
+  "files": [
+    "prooflock.mjs"
+  ],
+  "keywords": [
+    "payments",
+    "ai-agents",
+    "security",
+    "verified",
+    "firewall"
+  ],
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=18"
+  }
+}
