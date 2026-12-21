@@ -93,7 +93,7 @@ function evalBoros() {
     let code = 0, why = "ALLOW (Boros Dual-Head Safe + Under Hard Cap)";
     if (circuitOpen()) {
         code = 4;
-        why = "CIRCUIT OPEN (≥30% daily cap quarantined — reconcile first)";
+        why = "CIRCUIT OPEN (≥30% daily cap quarantined; reconcile first)";
     }
     else if (amt > d.maxTx) {
         code = 1;
@@ -132,7 +132,7 @@ function dispatch(opts = {}) {
     }
     if (circuitOpen()) {
         st.blk++;
-        log(4, "CIRCUIT_OPEN", `${ord} (${fmt(amt)}) · Status 4 · Quarantine ≥30% — fail-closed until reconciled`);
+        log(4, "CIRCUIT_OPEN", `${ord} (${fmt(amt)}) · Status 4 · Quarantine ≥30%, fail-closed until reconciled`);
         render();
         return;
     }
@@ -252,7 +252,7 @@ function render() {
     el("bb").style.background = ev.clsB ? "var(--warn)" : "var(--ok)";
     const pr = el("pred");
     pr.className = `banner b-${ev.code}`;
-    el("pred-t").textContent = `Predicted: Status ${ev.code} — ${ev.why}`;
+    el("pred-t").textContent = `Predicted: Status ${ev.code}: ${ev.why}`;
     const cs = el("cosign");
     if (pendingCS) {
         cs.className = "cosign show";
