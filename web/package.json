@@ -1,0 +1,13 @@
+{
+  "name": "prooflock-web",
+  "version": "4.1.1",
+  "private": true,
+  "description": "TypeScript source for the ProofLock Gate interactive demo (docs/). Build compiles web/src/app.ts to docs/app.js, which is committed so Vercel/GitHub Pages can serve it with no build step.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

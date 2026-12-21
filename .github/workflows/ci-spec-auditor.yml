@@ -45,3 +45,19 @@ jobs:
       - name: Verify Go HA Gateway compiles cleanly
         working-directory: gateway
         run: go mod tidy && go vet ./... && go build ./cmd/prooflock-gate
+
+  web-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install TypeScript toolchain (web)
+        working-directory: web
+        run: npm ci
+      - name: Type-check and build demo script
+        working-directory: web
+        run: npm run build
+      - name: Fail if committed docs/app.js is out of sync with TypeScript source
+        run: git diff --exit-code docs/app.js

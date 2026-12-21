@@ -74,7 +74,7 @@ Built with **`rattlec v0.4.0`** and **`Rattler 0.3.2`** (`system::create_or_adop
 ## Quick Start
 
 ### 1. Zero-Install Browser Demo (10 seconds)
-Open `docs/index.html` directly in Chrome, Safari, or Firefox.
+Visit the live demo at https://prooflock-two.vercel.app, or open `docs/index.html` (with `styles.css`/`app.js` alongside it) directly in Chrome, Safari, or Firefox. The demo logic is TypeScript (`web/src/app.ts`, strict mode): edit it there, then run `cd web && npm install && npm run build` to recompile `docs/app.js`. The compiled file is committed to git, so Vercel/GitHub Pages hosting needs no build step.
 
 ### 2. Local Production Stack (`docker compose`)
 ```bash
@@ -122,7 +122,7 @@ rattle client
 
 | Component | Status | Notes |
 |---|---|---|
-| `docs/` (`index.html`, `styles.css`, `app.js`, `architecture.svg`) | **Ready (Zero-Install)** | Live at https://prooflock-two.vercel.app (Vercel, root directory `docs/`); mirrored on GitHub Pages (`main` -> `/docs`); also works offline from a local file. |
+| `docs/` (`index.html`, `styles.css`, `app.js` compiled from `web/src/app.ts`, `architecture.svg`) | **Ready (Zero-Install)** | Live at https://prooflock-two.vercel.app (Vercel, root directory `docs/`); mirrored on GitHub Pages (`main` -> `/docs`); also works offline from a local file. |
 | `kernel-parity-rs/` | **Ready (`cargo test` green)** | Zero external crates; runs standalone on Linux/Mac/Windows. |
 | `gateway/` | **Reference HA Gateway** | Runs live PLK4 lock-step + `/v4/egress` + `/v4/passport` + Prometheus `/metrics`; full `pgx/v5` DB hydration & Stripe HTTP wiring uses `migrations/001_init.sql`. |
 | `kernel-rattle/` | **Verified Blueprint (x86-64 Linux)** | Link `third_party/rattle` and `third_party/boros` via Bazel Bzlmod on x86-64 Linux with AVX2. |
