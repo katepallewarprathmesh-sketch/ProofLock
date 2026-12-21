@@ -4,6 +4,8 @@
 Zero dependencies (Python 3.9+ stdlib). Single file: copy it anywhere as
 ``prooflock``, ``chmod +x prooflock``, and run it.
 
+    prooflock up        # auto-start the local gateway stack if needed (zero-config)
+    prooflock authorize --auto-up --amount 65.00   # zero-overhead: intent + customer default
     prooflock passport
     prooflock authorize --customer-id cust_9 --amount 65.00
     prooflock authorize --intent-id refund_42 --customer-id cust_9 --amount-minor 6500 --json
@@ -29,13 +31,17 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import struct
+import subprocess
+import time
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any, Optional
 
 
@@ -140,6 +146,96 @@ def derive_metrics_url(base_url: str) -> str:
 # Commands
 # --------------------------------------------------------------------------
 
+def find_compose_file(start=None):
+    """Find deploy/docker-compose.yml walking up from start (or cwd)."""
+    override = os.environ.get("PROOFLOCK_COMPOSE_FILE")
+    if override:
+        candidate = Path(override).expanduser()
+        return candidate if candidate.is_file() else None
+    current = Path(start).expanduser().resolve() if start else Path.cwd()
+    for parent in (current, *current.parents):
+        candidate = parent / "deploy" / "docker-compose.yml"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _gateway_reachable(gw):
+    try:
+        code, _text = gw.request("GET", f"{gw.base_url}/v4/passport")
+        return code == 200
+    except ConnectionError:
+        return False
+
+
+def ensure_gateway_up(base_url, api_key, timeout, wait_seconds, repo_root=None):
+    """Return 0 when the gateway answers (starting it via docker compose
+    if necessary), else 2 with instructions on stderr. Fail-closed."""
+    gw = Gateway(base_url, api_key=api_key, timeout=timeout)
+    if _gateway_reachable(gw):
+        print(f"ProofLock gateway already running at {gw.base_url}")
+        return 0
+    compose = find_compose_file(repo_root)
+    if compose is None:
+        print(f"ERROR gateway not reachable at {gw.base_url} and no "
+              f"deploy/docker-compose.yml found above {Path.cwd()}. "
+              "Start it with: cd deploy && docker compose up --build "
+              "(or set PROOFLOCK_BASE_URL / PROOFLOCK_COMPOSE_FILE).",
+              file=sys.stderr)
+        return 2
+    if shutil.which("docker") is None:
+        print("ERROR gateway not reachable and docker was not found on PATH. "
+              f"Install Docker, or start manually: docker compose -f {compose} up --build",
+              file=sys.stderr)
+        return 2
+    print(f"Starting local ProofLock gateway via {compose} …")
+    try:
+        proc = subprocess.run(
+            ["docker", "compose", "-f", str(compose), "up", "-d", "--build"],
+            timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"ERROR docker compose up could not run: {exc}", file=sys.stderr)
+        return 2
+    if proc.returncode != 0:
+        print(f"ERROR docker compose up failed (exit {proc.returncode})", file=sys.stderr)
+        return 2
+    deadline = time.monotonic() + float(wait_seconds)
+    while time.monotonic() < deadline:
+        if _gateway_reachable(gw):
+            print(f"ProofLock gateway ready at {gw.base_url} "
+                  f"(compose file: {compose})")
+            return 0
+        time.sleep(2.0)
+    print(f"ERROR gateway did not become reachable at {gw.base_url} within "
+          f"{float(wait_seconds):.0f}s. Check: docker compose -f {compose} logs prooflock-gate",
+          file=sys.stderr)
+    return 2
+
+
+def cmd_up(args):
+    return ensure_gateway_up(args.base_url, args.api_key, args.timeout,
+                             args.wait_seconds, repo_root=args.repo_root)
+
+
+def cmd_down(args):
+    compose = find_compose_file(args.repo_root)
+    if compose is None:
+        print(f"ERROR no deploy/docker-compose.yml found above {Path.cwd()} "
+              "(or pass --repo-root / set $PROOFLOCK_COMPOSE_FILE).", file=sys.stderr)
+        return 2
+    if shutil.which("docker") is None:
+        print("ERROR docker was not found on PATH.", file=sys.stderr)
+        return 2
+    proc = subprocess.run(["docker", "compose", "-f", str(compose), "down"],
+                          timeout=300)
+    if proc.returncode == 0:
+        print("Local ProofLock gateway stack stopped (data volumes kept; "
+              "use docker compose down -v to wipe).")
+        return 0
+    print(f"ERROR docker compose down failed (exit {proc.returncode})", file=sys.stderr)
+    return 2
+
+
 def cmd_authorize(args: argparse.Namespace) -> int:
     if args.amount_minor is not None and args.amount is not None:
         args.parser.error("give only one of --amount-minor or --amount")
@@ -175,6 +271,14 @@ def cmd_authorize(args: argparse.Namespace) -> int:
             "cosign_nonce": args.cosign_nonce,
             "sig_hex": args.cosign_sig_hex,
         }
+
+    if args.auto_up:
+        rc = ensure_gateway_up(args.base_url, args.api_key, args.timeout,
+                                args.wait_seconds)
+        if rc != 0:
+            print("ERROR gateway unavailable; refusing to authorize (fail closed)",
+                  file=sys.stderr)
+            return rc
 
     gw = Gateway(args.base_url, api_key=args.api_key, timeout=args.timeout)
     try:
@@ -323,7 +427,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_common(p_auth, suppress_defaults=True)
     p_auth.add_argument("--intent-id", default=None,
                         help="stable unique id per payment attempt (auto-generated if omitted)")
-    p_auth.add_argument("--customer-id", required=True)
+    p_auth.add_argument("--customer-id", default="default",
+                        help="customer id (default: default)")
     amt = p_auth.add_argument_group("amount (exactly one)")
     amt.add_argument("--amount-minor", type=int, default=None,
                      help="amount in minor units (e.g. 6500 for $65.00)")
@@ -336,6 +441,10 @@ def build_parser() -> argparse.ArgumentParser:
     cos.add_argument("--cosign-nonce", type=int, default=None)
     cos.add_argument("--cosign-sig-hex", default=None)
     p_auth.add_argument("--json", action="store_true", help="print raw JSON response")
+    p_auth.add_argument("--auto-up", action="store_true",
+                        help="zero-config: start the local gateway stack first if it is not reachable")
+    p_auth.add_argument("--wait-seconds", type=float, default=120.0,
+                        help="max seconds to wait for an auto-started gateway (default 120)")
     p_auth.set_defaults(func=cmd_authorize, parser=p_auth)
 
     p_pp = sub.add_parser("passport", help="show live vault snapshot")
@@ -350,6 +459,20 @@ def build_parser() -> argparse.ArgumentParser:
             os.environ.get("PROOFLOCK_BASE_URL", "http://localhost:8080")),
         help="metrics base URL (default $PROOFLOCK_METRICS_URL or derived :9090)")
     p_h.set_defaults(func=cmd_health, parser=p_h)
+
+    p_up = sub.add_parser("up", help="start the local gateway stack if it is not already running")
+    add_common(p_up, suppress_defaults=True)
+    p_up.add_argument("--repo-root", default=None,
+                      help="checkout root containing deploy/docker-compose.yml (default: search upward from cwd)")
+    p_up.add_argument("--wait-seconds", type=float, default=120.0,
+                      help="max seconds to wait for readiness (default 120)")
+    p_up.set_defaults(func=cmd_up, parser=p_up)
+
+    p_down = sub.add_parser("down", help="stop the local gateway stack (keeps data volumes)")
+    add_common(p_down, suppress_defaults=True)
+    p_down.add_argument("--repo-root", default=None,
+                        help="checkout root containing deploy/docker-compose.yml (default: search upward from cwd)")
+    p_down.set_defaults(func=cmd_down, parser=p_down)
 
     p_sign = sub.add_parser("sign-cosign", help="sign a cosign proof for local dev/testing")
     p_sign.add_argument("--secret", default=None,

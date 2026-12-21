@@ -78,7 +78,7 @@ class CliTests(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run(
             [sys.executable, str(CLI), *args, "--base-url", self.base]
-            if args and args[0] in ("authorize", "passport")
+            if args and args[0] in ("authorize", "passport", "up")
             else [sys.executable, str(CLI), *args],
             capture_output=True, text=True, timeout=30)
 
@@ -115,6 +115,29 @@ class CliTests(unittest.TestCase):
                          "--amount-minor", "100", "--json")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["status"], "SETTLED")
+
+    def test_up_noop_when_reachable(self):
+        r = self.run_cli("up")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("already running", r.stdout)
+
+    def test_authorize_auto_up(self):
+        r = self.run_cli(
+            "authorize", "--auto-up", "--intent-id", "ok-auto",
+            "--customer-id", "cust_9", "--amount", "65.00")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("already running", r.stdout)
+        self.assertIn("SETTLED", r.stdout)
+        self.assertEqual(_StubHandler.last_body["amount_minor"], 6500)
+
+    def test_authorize_zero_overhead_defaults(self):
+        r = self.run_cli("authorize", "--auto-up", "--amount", "65.00")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("already running", r.stdout)
+        self.assertIn("SETTLED", r.stdout)
+        self.assertEqual(_StubHandler.last_body["customer_id"], "default")
+        self.assertTrue(_StubHandler.last_body["intent_id"].startswith("intent-"))
+        self.assertEqual(_StubHandler.last_body["amount_minor"], 6500)
 
     def test_passport(self):
         r = self.run_cli("passport")

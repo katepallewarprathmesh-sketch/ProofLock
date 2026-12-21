@@ -13,11 +13,13 @@ import {
   CircuitOpen,
   toMinor,
   signCosign,
+  ensureLocalGateway,
 } from "./prooflock.mjs";
 
 let server;
 let client;
 let baseUrl;
+let lastBody = {};
 
 before(async () => {
   server = http.createServer((req, res) => {
@@ -42,6 +44,7 @@ before(async () => {
       req.on("data", (chunk) => { raw += chunk; });
       req.on("end", () => {
         const body = JSON.parse(raw || "{}");
+        lastBody = body;
         const intent = String(body.intent_id ?? "");
         if (intent.startsWith("shadow-ok")) {
           return send(200, JSON.stringify({ mode: "shadow", would_status: 0, wal_seq: 4 }));
@@ -147,4 +150,25 @@ test("signCosign matches gateway 49-byte LE HMAC layout", () => {
   assert.equal(proof.sig_hex, expected);
   assert.deepEqual(Object.keys(proof).sort(),
     ["amount_minor", "cosign_nonce", "epoch", "expires_at_ts", "sig_hex"].sort());
+});
+
+test("zero-overhead amount shorthand", async () => {
+  const d = await client.authorize({ amount: "65.00" });
+  assert.equal(d.allowed, true);
+  assert.equal(lastBody.amount_minor, 6500);
+  assert.equal(lastBody.customer_id, "default");
+  assert.match(lastBody.intent_id, /^intent-[0-9a-f-]{36}$/);
+  await assert.rejects(
+    client.authorize({ amount: "1.00", amountMinor: 100 }),
+    /only one of amountMinor \/ amount/,
+  );
+  const settled = await client.authorizeOrThrow({ amount: "65.00" });
+  assert.equal(settled.allowed, true);
+});
+
+test("managedLocal is a no-op when the gateway is up", async () => {
+  const viaClass = await ProofLockClient.managedLocal({ baseUrl });
+  assert.equal(viaClass.baseUrl, baseUrl);
+  const viaHelper = await ensureLocalGateway({ baseUrl });
+  assert.equal(viaHelper.baseUrl, baseUrl);
 });

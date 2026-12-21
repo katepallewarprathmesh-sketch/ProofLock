@@ -18,9 +18,19 @@
 //   if (decision.allowed) await chargeCustomer();        // only now move funds
 //   else if (decision.needsCosign) queueForSlack(decision);
 //
+// Zero-overhead form: `await client.authorizeOrThrow({ amount: "65.00" })`
+// (intentId auto-generated, customerId defaults to "default").
+// Zero-config local dev: `const client = await ProofLockClient.managedLocal()`
+// auto-starts the local docker-compose gateway when run inside a checkout.
+// Underneath, ProofLock runs Anthropic's Rattle verified kernel — you never
+// touch Rattle specs/proofs/Bazel; the gateway + this client handle it all.
+//
 // Copy this single file into your project, or import it by path. No npm install needed.
 
-import { createHash, createHmac } from "node:crypto";
+import { execFile } from "node:child_process";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 export class ProofLockError extends Error {
   constructor(message, { statusCode = null, body = null, decision = null } = {}) {
@@ -179,11 +189,22 @@ export class ProofLockClient {
    * inspect the returned decision (`allowed` / `needsCosign` / `isShadow`),
    * or use authorizeOrThrow(). Throws ProofLockError only on transport failure.
    */
-  async authorize({ intentId, customerId, amountMinor, cosign = null } = {}) {
+  async authorize({ intentId, customerId = "default", amountMinor = null, amount = null, cosign = null } = {}) {
+    // Zero-overhead: authorize({ amount: "65.00" }) — intentId auto-generated,
+    // customerId defaults to "default". Give exactly one of amountMinor/amount.
+    if (amountMinor !== null && amount !== null) {
+      throw new Error("give only one of amountMinor / amount");
+    }
+    if (amountMinor === null) {
+      if (amount === null) {
+        throw new Error('amountMinor (minor units) or amount (major units, e.g. "65.00") is required');
+      }
+      amountMinor = toMinor(amount);
+    }
     if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
       throw new Error("amountMinor must be a positive integer (minor units, e.g. cents)");
     }
-    if (!intentId) throw new Error("intentId is required (stable unique id per payment attempt)");
+    if (!intentId) intentId = `intent-${randomUUID()}`;
     const payload = { intent_id: intentId, customer_id: customerId, amount_minor: amountMinor };
     if (cosign) payload.cosign = cosign;
     const { statusCode, bodyText } = await this.#request("POST", `${this.baseUrl}/v4/egress`, payload);
@@ -220,7 +241,14 @@ export class ProofLockClient {
       { statusCode: decision.statusCode, body: decision.bodyText, decision });
   }
 
-  /** Fetch the live vault snapshot (conservation, caps, circuit state). */
+  /** Zero-config local client: connects to the gateway, auto-starting the
+   * local docker-compose stack first if needed. See ensureLocalGateway(). */
+  static async managedLocal(options = {}) {
+    return ensureLocalGateway(options);
+  }
+
+  /**
+   * Fetch the live vault snapshot (conservation, caps, circuit state). */
   async passport() {
     const { statusCode, bodyText } = await this.#request("GET", `${this.baseUrl}/v4/passport`);
     if (statusCode !== 200) {
@@ -247,4 +275,93 @@ export class ProofLockClient {
       return false;
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Zero-overhead local gateway bring-up (dev convenience; production servers
+// should run the gateway as a managed service instead).
+// ---------------------------------------------------------------------------
+
+/** Find deploy/docker-compose.yml walking up from startDir (or $PROOFLOCK_COMPOSE_FILE). */
+export function findComposeFile(startDir = process.cwd()) {
+  const override = process.env.PROOFLOCK_COMPOSE_FILE;
+  if (override) {
+    const candidate = resolve(override);
+    return existsSync(candidate) ? candidate : null;
+  }
+  let dir = resolve(startDir);
+  for (;;) {
+    const candidate = join(dir, "deploy", "docker-compose.yml");
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function execFileAsync(file, args) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(file, args, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        err.stdout = stdout;
+        err.stderr = stderr;
+        rejectPromise(err);
+      } else {
+        resolvePromise({ stdout, stderr });
+      }
+    });
+  });
+}
+
+/**
+ * Return a ready client, auto-starting the local stack if necessary.
+ * No-op when the gateway already answers; otherwise locates
+ * deploy/docker-compose.yml above the cwd (or under repoRoot), runs
+ * `docker compose up -d --build`, and waits for /v4/passport.
+ * Throws ProofLockError with the manual command when docker is unavailable —
+ * never silently pretends authorization succeeded.
+ */
+export async function ensureLocalGateway({ baseUrl, repoRoot, timeoutMs = 120000, pollMs = 2000 } = {}) {
+  const client = new ProofLockClient({ baseUrl });
+  try {
+    await client.passport();
+    return client;
+  } catch { /* not reachable yet — try to bring the local stack up */ }
+
+  const shown = baseUrl || process.env.PROOFLOCK_BASE_URL || client.baseUrl;
+  const compose = findComposeFile(repoRoot || process.cwd());
+  if (!compose) {
+    throw new ProofLockError(
+      `ProofLock gateway is not reachable at ${shown} and no deploy/docker-compose.yml ` +
+      `was found above ${process.cwd()}. Start it with: cd deploy && docker compose up --build ` +
+      "(or set PROOFLOCK_BASE_URL / PROOFLOCK_COMPOSE_FILE).");
+  }
+  try {
+    await execFileAsync("docker", ["compose", "-f", compose, "up", "-d", "--build"]);
+  } catch (err) {
+    if (err?.code === "ENOENT") {
+      throw new ProofLockError(
+        `ProofLock gateway is not reachable at ${shown} and docker was not found on PATH. ` +
+        `Install Docker, or start the gateway manually: docker compose -f ${compose} up --build`);
+    }
+    const tail = String(err?.stderr || err?.stdout || err?.message || err).trim().slice(-500);
+    throw new ProofLockError(`docker compose up failed: ${tail}`);
+  }
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      await client.passport();
+      return client;
+    } catch { /* still booting */ }
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, pollMs));
+  }
+  throw new ProofLockError(
+    `gateway did not become reachable at ${shown} within ${Math.round(timeoutMs / 1000)}s ` +
+    `after docker compose up (file: ${compose}). ` +
+    `Check: docker compose -f ${compose} logs prooflock-gate`);
+}
+
+/** Alias mirroring the Python SDK's managed_local_gateway helper. */
+export async function managedLocalGateway(options = {}) {
+  return ensureLocalGateway(options);
 }

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prooflock-gate"
+version = "0.1.0"
+description = "Zero-dependency Python client for ProofLock Gate — the formally verified (Anthropic Rattle) spending firewall for AI agents."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+keywords = ["payments", "ai-agents", "security", "verified", "firewall"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+]
+
+[tool.setuptools]
+py-modules = ["prooflock"]

@@ -1,6 +1,6 @@
 """Fail-closed refund flow with ProofLock — copy the pattern, not the fake charge.
 
-Run from the repo root (gateway must be up: `cd deploy && docker compose up`):
+Run from the repo root (local gateway auto-starts via managed_local()):
 
     python3 examples/python_checkout.py
 
@@ -31,7 +31,7 @@ def charge_card(customer_id: str, amount_minor: int, intent_id: str) -> None:
 
 
 def refund_order(order_id: str, customer_id: str, amount: str) -> None:
-    client = ProofLockClient()  # $PROOFLOCK_BASE_URL or http://localhost:8080
+    client = ProofLockClient.managed_local()  # zero-config local; hosted: ProofLockClient()
     intent_id = f"refund_{order_id}"  # stable per attempt: safe to retry with the SAME id
     amount_minor = to_minor(amount)  # "65.00" -> 6500, exact, no floats
 

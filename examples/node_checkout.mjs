@@ -1,6 +1,6 @@
 // Fail-closed refund flow with ProofLock — copy the pattern, not the fake charge.
 //
-// Run from the repo root (gateway must be up: `cd deploy && docker compose up`):
+// Run from the repo root (local gateway auto-starts via managedLocal()):
 //
 //   node examples/node_checkout.mjs
 //
@@ -24,7 +24,7 @@ async function chargeCard(customerId, amountMinor, intentId) {
 }
 
 async function refundOrder(orderId, customerId, amount) {
-  const client = new ProofLockClient(); // $PROOFLOCK_BASE_URL or http://localhost:8080
+  const client = await ProofLockClient.managedLocal(); // zero-config local; hosted: new ProofLockClient()
   const intentId = `refund_${orderId}`; // stable per attempt: safe to retry with the SAME id
   const amountMinor = toMinor(amount); // "65.00" -> 6500, exact, no floats
 
